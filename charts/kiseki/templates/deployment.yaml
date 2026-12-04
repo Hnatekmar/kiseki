@@ -48,6 +48,7 @@ spec:
 {{- end }}
 {{- end }}
 {{- $docker := .Values.docker | default dict }}
+{{- $ptrace := .Values.ptrace | default dict }}
 {{- range .Values.extraContainers }}
 {{- if has .name (list "kiseki" "docker") }}
 {{- fail (printf "extraContainers: name %q is reserved" .name) }}
@@ -132,6 +133,16 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/bin/bash", "/etc/kiseki/up.sh"]
+{{- if $ptrace.enabled }}
+          # ptrace is gated on CAP_SYS_PTRACE: the kernel only exposes the
+          # syscall with that capability in the container's bounding set, and
+          # the default seccomp profile allows it under the same condition.
+          # Baseline Pod Security forbids the capability, so the namespace
+          # must enforce the privileged level (`create --ptrace` labels it).
+          securityContext:
+            capabilities:
+              add: ["SYS_PTRACE"]
+{{- end }}
           ports:
             - name: ssh
               containerPort: 22

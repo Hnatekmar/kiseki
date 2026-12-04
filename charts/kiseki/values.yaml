@@ -163,3 +163,10 @@ docker:
     pullPolicy: IfNotPresent
   storage:
     sizeLimit: 20Gi
+# Debugger support. Delve, gdb and strace may only attach with CAP_SYS_PTRACE,
+# and that capability is outside the set baseline Pod Security admits, so the
+# namespace has to enforce the privileged level: `kiseki create --ptrace` sets
+# this value and labels the namespace it creates. A chart installed by hand
+# needs that label first, or the pod is rejected as a PodSecurity violation.
+ptrace:
+  enabled: false

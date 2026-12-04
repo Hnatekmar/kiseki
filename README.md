@@ -104,6 +104,14 @@ kiseki create web-app \
 kiseki create build-env --docker
 ```
 
+### Debugging with delve, gdb or strace
+```bash
+kiseki create debug-env --ptrace
+```
+ptrace is gated on `CAP_SYS_PTRACE`, which the baseline Pod Security standard
+forbids, so `--ptrace` also labels the environment's namespace
+`enforce=privileged` — the same widening `--docker` needs.
+
 ### GPU development
 ```bash
 kiseki create gpu-env --gpu 1

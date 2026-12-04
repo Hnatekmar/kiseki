@@ -136,11 +136,12 @@ kubectl delete namespace dev-<name> --force --grace-period=0
 
 ### Pod Never Starts With a PodSecurity Error
 
-A privileged container (the `--docker` dind sidecar) is rejected on clusters that
-enforce the baseline Pod Security standard. The ReplicaSet records
-`violates PodSecurity "baseline:latest"`, while the rollout only shows a timeout.
-`kiseki create --docker` labels the namespace it creates; a hand-installed
-chart needs the label first:
+A privileged container (the `--docker` dind sidecar), or the `CAP_SYS_PTRACE`
+capability (`--ptrace`), is rejected on clusters that enforce the baseline Pod
+Security standard. The ReplicaSet records `violates PodSecurity
+"baseline:latest"`, while the rollout only shows a timeout. `kiseki create
+--docker` and `kiseki create --ptrace` label the namespace they create; a
+hand-installed chart needs the label first:
 
 ```bash
 kubectl label namespace dev-<name> pod-security.kubernetes.io/enforce=privileged

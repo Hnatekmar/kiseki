@@ -99,6 +99,10 @@ lint: syntax
     # sidecars and dind
     helm template test charts/kiseki --set ssh.authorizedKey=test --set-json 'extraContainers=[{"name":"redis","image":"redis:7-alpine","ports":[{"name":"redis","containerPort":6379}]}]' | grep -q 'name: redis'
     helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q 'privileged: true'
+    # debugger capability is opt-in: the default pod must still be able to run
+    # under the baseline Pod Security level
+    ! helm template test charts/kiseki --set ssh.authorizedKey=test | grep -q 'SYS_PTRACE'
+    helm template test charts/kiseki --set ssh.authorizedKey=test --set ptrace.enabled=true | grep -q 'add: \["SYS_PTRACE"\]'
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set-json 'extraContainers=[{"name":"docker","image":"x"}]' >/dev/null 2>&1
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set-json 'extraContainers=[{"name":"redis"}]' >/dev/null 2>&1
     # volumes, init containers, and the sidecar wait list
