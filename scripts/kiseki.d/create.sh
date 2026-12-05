@@ -356,6 +356,11 @@ cmd_create() {
   # must be present before the pod starts talking to it.
   run_quiet kubectl --context "$ctx" label namespace "$ns" \
     hnatekmar.dev/graphiti-client=true --overwrite
+  # The ClusterExternalSecret exa-credentials fans the web-search key out to
+  # namespaces with this label; the chart's default extraEnv reads the Secret it
+  # creates, so the env has the key before dots renders opencode.json.
+  run_quiet kubectl --context "$ctx" label namespace "$ns" \
+    hnatekmar.dev/search-key=true --overwrite
   if [[ "$docker" -eq 1 ]]; then
     log "  PodSecurity: labeling $ns enforce=privileged for the dind sidecar"
     run_quiet kubectl --context "$ctx" label namespace "$ns" \

@@ -75,7 +75,19 @@ ssh:
 #       valueFrom:
 #         secretKeyRef: {name: exa-credentials, key: EXA_API_KEY, optional: true}
 #     - {name: SOMETHING, value: "literal"}
-extraEnv: []
+#
+# The default carries a web-search credential when ESO has synced one into the
+# namespace (ClusterExternalSecret exa-credentials, selected by the namespace
+# label `hnatekmar.dev/search-key=true`). `optional: true` keeps every other
+# install — kind, another cluster — clean: no secret, no variable, and dots
+# renders no websearch key instead of a tool that cannot authenticate.
+extraEnv:
+  - name: EXA_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: exa-credentials
+        key: EXA_API_KEY
+        optional: true
 
 fullnameOverride: ""
 
