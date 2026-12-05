@@ -73,8 +73,12 @@ for key in EXA_API_KEY TAVILY_API_KEY FIRECRAWL_API_KEY PARALLEL_API_KEY TINYFIS
   value="${!key:-}"
   [ -n "$value" ] || continue
   printf 'export %s=%q\n' "$key" "$value" >>"$search_profile"
+  # Rewrite the line every start instead of skipping an existing one: a rotated
+  # key has to replace the stale value, and a pod restart is the only signal the
+  # environment gets.
   for rc in /root/.zshenv /root/.bashrc; do
-    grep -q "^export $key=" "$rc" 2>/dev/null && continue
+    touch "$rc"
+    sed -i "/^export $key=/d" "$rc"
     printf 'export %s=%q\n' "$key" "$value" >>"$rc"
   done
 done
