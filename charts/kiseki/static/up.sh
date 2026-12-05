@@ -63,6 +63,27 @@ if [ -n "${DOCKER_HOST:-}" ]; then
   done
 fi
 
+# Same problem for the vendor search keys: the chart mounts them into the
+# container environment, sshd drops them, so a shell would start opencode with
+# no credential while opencode.json already selects the provider — every search
+# then fails to authenticate. Persist only the keys that are actually set.
+search_profile=/etc/profile.d/50-kiseki-search.sh
+: >"$search_profile"
+for key in EXA_API_KEY TAVILY_API_KEY FIRECRAWL_API_KEY PARALLEL_API_KEY TINYFISH_API_KEY; do
+  value="${!key:-}"
+  [ -n "$value" ] || continue
+  printf 'export %s=%q\n' "$key" "$value" >>"$search_profile"
+  for rc in /root/.zshenv /root/.bashrc; do
+    grep -q "^export $key=" "$rc" 2>/dev/null && continue
+    printf 'export %s=%q\n' "$key" "$value" >>"$rc"
+  done
+done
+if [ -s "$search_profile" ]; then
+  chmod 600 "$search_profile"
+else
+  rm -f "$search_profile"
+fi
+
 # Wait for the sidecar ports the chart declared. A dev container that connects
 # to redis or postgres at startup would otherwise race them, and the failure
 # surfaces as the app crashing rather than as a missing dependency.
