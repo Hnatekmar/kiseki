@@ -68,6 +68,15 @@ gpu:
 ssh:
   authorizedKey: ""
 
+# Extra environment variables for the kiseki container, rendered verbatim under
+# `env:`. Each entry is a normal EnvVar, so both forms work:
+#   extraEnv:
+#     - name: EXA_API_KEY
+#       valueFrom:
+#         secretKeyRef: {name: exa-credentials, key: EXA_API_KEY, optional: true}
+#     - {name: SOMETHING, value: "literal"}
+extraEnv: []
+
 fullnameOverride: ""
 
 storage:

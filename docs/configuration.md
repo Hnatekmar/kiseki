@@ -15,6 +15,7 @@ have no flag live.
 | `gpu.count` | `1` | |
 | `gpu.runtimeClassName` | `nvidia` | Must name an existing RuntimeClass |
 | `ssh.authorizedKey` | `""` | Use `--set-file` |
+| `extraEnv` | `[]` | Extra `EnvVar` entries for the kiseki container: `value` or `valueFrom` (e.g. `secretKeyRef` to a secret synced by ESO) |
 | `dots.enabled` | `true` | Clones `dots.repo` and runs its installer at start; `false` leaves a plain Fedora shell |
 | `dots.repo` | `https://github.com/Hnatekmar/dots.git` | |
 | `dots.timeout` | `1200` | Wall-clock cap on the bootstrap in seconds; on timeout sshd starts anyway and the bootstrap can be re-run inside the environment. `0` disables the cap |

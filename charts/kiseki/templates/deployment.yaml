@@ -120,6 +120,9 @@ spec:
 {{- if and $dots.enabled $dotsCache.enabled }}
 {{- $env = append $env (dict "name" "DOTS_CACHE_DIR" "value" $dotsCache.mountPath) }}
 {{- end }}
+{{- range .Values.extraEnv }}
+{{- $env = append $env . }}
+{{- end }}
 {{- with .Values.extraInitContainers }}
       initContainers:
         {{- toYaml . | nindent 8 }}
