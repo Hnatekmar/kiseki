@@ -358,9 +358,20 @@ cmd_create() {
     hnatekmar.dev/graphiti-client=true --overwrite
   # The ClusterExternalSecret exa-credentials fans the web-search key out to
   # namespaces with this label; the chart's default extraEnv reads the Secret it
-  # creates, so the env has the key before dots renders opencode.json.
+  # creates, so the env has the key before dots renders opencode.json. The env
+  # var is fixed at container start, so wait for the Secret: a pod that starts
+  # first would run without a key until the next restart. Skipped where the
+  # ClusterExternalSecret CRD does not exist (kind).
   run_quiet kubectl --context "$ctx" label namespace "$ns" \
     hnatekmar.dev/search-key=true --overwrite
+  if kubectl --context "$ctx" get crd clusterexternalsecrets.external-secrets.io >/dev/null 2>&1; then
+    for _ in $(seq 1 30); do
+      kubectl --context "$ctx" -n "$ns" get secret exa-credentials >/dev/null 2>&1 && break
+      sleep 2
+    done
+    kubectl --context "$ctx" -n "$ns" get secret exa-credentials >/dev/null 2>&1 ||
+      log "  ! exa-credentials not synced yet; the environment starts without a search key"
+  fi
   if [[ "$docker" -eq 1 ]]; then
     log "  PodSecurity: labeling $ns enforce=privileged for the dind sidecar"
     run_quiet kubectl --context "$ctx" label namespace "$ns" \
