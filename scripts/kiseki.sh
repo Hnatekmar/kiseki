@@ -36,6 +36,8 @@ Create options:
   --container SPEC    Sidecar in the pod, repeatable:
                       name=IMAGE[:TAG][,port=N][,env=KEY=VALUE]
   --docker            Add a docker:dind sidecar and set DOCKER_HOST
+  --ptrace            Grant CAP_SYS_PTRACE for gdb/delve/strace
+                      (labels the namespace enforce=privileged)
   --persistence       Persist /root on a PVC (default 10Gi)
   --persistence-size SIZE
                       PVC size, implies --persistence (e.g. 20Gi)

@@ -74,6 +74,7 @@ cmd_create() {
   local persistence_size=""
   local storage_class=""
   local docker=0
+  local ptrace=0
   local address=""
   local web_port=""
   local containers=()
@@ -118,6 +119,10 @@ cmd_create() {
       ;;
     --docker)
       docker=1
+      shift
+      ;;
+    --ptrace)
+      ptrace=1
       shift
       ;;
     --json)
@@ -325,6 +330,7 @@ cmd_create() {
   [[ -n "$address" ]] && log "  Address: https://$address -> :$web_port"
   [[ ${#containers[@]} -gt 0 ]] && log "  Sidecars: ${containers[*]}"
   [[ "$docker" -eq 1 ]] && log "  Docker:  dind sidecar"
+  [[ "$ptrace" -eq 1 ]] && log "  Ptrace:  CAP_SYS_PTRACE (gdb, delve, strace)"
   [[ "$persistence" -eq 1 ]] &&
     log "  Home:    ${persistence_size:-10Gi} persistent${storage_class:+ on $storage_class}"
 
@@ -342,6 +348,9 @@ cmd_create() {
   fi
   if [[ "$docker" -eq 1 ]]; then
     extra+=(--set "docker.enabled=true")
+  fi
+  if [[ "$ptrace" -eq 1 ]]; then
+    extra+=(--set "ptrace.enabled=true")
   fi
 
   # The namespace is created here rather than by `helm --create-namespace`: a
@@ -372,8 +381,12 @@ cmd_create() {
     kubectl --context "$ctx" -n "$ns" get secret exa-credentials >/dev/null 2>&1 ||
       log "  ! exa-credentials not synced yet; the environment starts without a search key"
   fi
-  if [[ "$docker" -eq 1 ]]; then
-    log "  PodSecurity: labeling $ns enforce=privileged for the dind sidecar"
+  if [[ "$docker" -eq 1 || "$ptrace" -eq 1 ]]; then
+    if [[ "$docker" -eq 1 ]]; then
+      log "  PodSecurity: labeling $ns enforce=privileged for the dind sidecar"
+    else
+      log "  PodSecurity: labeling $ns enforce=privileged for CAP_SYS_PTRACE"
+    fi
     run_quiet kubectl --context "$ctx" label namespace "$ns" \
       pod-security.kubernetes.io/enforce=privileged --overwrite
   fi
@@ -478,7 +491,7 @@ cmd_create() {
       [[ -z "$json_containers" ]] || json_containers+=","
       json_containers+="$(json_str "$c")"
     done
-    printf '{"name":%s,"namespace":%s,"context":%s,"ssh_alias":%s,"ssh_port":%s,"url":%s,"containers":[%s],"docker":%s}\n' \
+    printf '{"name":%s,"namespace":%s,"context":%s,"ssh_alias":%s,"ssh_port":%s,"url":%s,"containers":[%s],"docker":%s,"ptrace":%s}\n' \
       "$(json_str "$name")" \
       "$(json_str "$ns")" \
       "$(json_str "$ctx")" \
@@ -486,7 +499,8 @@ cmd_create() {
       "$port" \
       "$(json_str "$url")" \
       "$json_containers" \
-      "$([[ "$docker" -eq 1 ]] && echo true || echo false)"
+      "$([[ "$docker" -eq 1 ]] && echo true || echo false)" \
+      "$([[ "$ptrace" -eq 1 ]] && echo true || echo false)"
     return 0
   fi
 

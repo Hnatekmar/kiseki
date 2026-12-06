@@ -16,7 +16,7 @@ type createOptions struct {
 	cpu, memory, sshKey, kubeContext, address, port string
 	persistenceSize, storageClass                   string
 	gpu                                             int
-	docker, json, noCheck, persistence              bool
+	docker, ptrace, json, noCheck, persistence      bool
 	containers, sets, values                        stringList
 }
 
@@ -30,6 +30,7 @@ func (o *createOptions) register(fs *flag.FlagSet) {
 	fs.StringVar(&o.port, "port", "", "container port the app listens on; requires --address")
 	fs.Var(&o.containers, "container", "sidecar in the pod, repeatable: name=IMAGE[:TAG][,port=N][,env=KEY=VALUE]")
 	fs.BoolVar(&o.docker, "docker", false, "add a docker:dind sidecar and set DOCKER_HOST")
+	fs.BoolVar(&o.ptrace, "ptrace", false, "grant CAP_SYS_PTRACE so gdb, delve and strace can attach (labels the namespace privileged)")
 	fs.BoolVar(&o.persistence, "persistence", false, "persist /root on a PVC (default 10Gi)")
 	fs.StringVar(&o.persistenceSize, "persistence-size", "", "PVC size, implies --persistence (e.g. 20Gi)")
 	fs.StringVar(&o.storageClass, "storage-class", "", "StorageClass for the PVC, implies --persistence")
