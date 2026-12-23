@@ -357,3 +357,28 @@ wait_for_environment() {
     sleep 2
   done
 }
+
+# External address (IP or hostname) of an environment's ssh LoadBalancer
+# Service, or empty when the cluster gives it none (kind, a cluster without a
+# load balancer: the Service stays <pending>) or the chart predates it.
+env_ssh_address() {
+  local ctx="$1" ns="$2"
+  kubectl --context "$ctx" -n "$ns" get service "$ns-ssh" \
+    -o jsonpath='{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true
+}
+
+# Environments the cluster knows: "<context> <name>" per namespace named
+# kiseki-<name>, across every context of the current kubeconfig. This is what
+# lets a machine with the CLI and a kubeconfig but no local state (the
+# notebook) list and reach environments it never created.
+discover_envs() {
+  local ctx ns
+  while IFS= read -r ctx; do
+    [[ -n "$ctx" ]] || continue
+    while IFS= read -r ns; do
+      [[ "$ns" == kiseki-* ]] || continue
+      printf '%s %s\n' "$ctx" "${ns#kiseki-}"
+    done < <(kubectl --context "$ctx" get namespaces \
+      -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+  done < <(kubectl config get-contexts -o name 2>/dev/null || true)
+}

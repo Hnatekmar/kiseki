@@ -30,7 +30,7 @@ func Run(args []string, out, errw io.Writer, in io.Reader) int {
 	case "help", "-h", "--help":
 		printHelp(out)
 		return 0
-	case "create", "destroy", "proxy":
+	case "create", "destroy", "proxy", "ssh":
 		// Ported one at a time. Until a subcommand lands here, the legacy script
 		// still owns it, so the binary is usable throughout the migration.
 		return delegate(cmd, args, out, errw, in)

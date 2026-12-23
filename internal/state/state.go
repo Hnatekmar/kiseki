@@ -22,7 +22,8 @@ type Env struct {
 	Name       string
 	Dir        string
 	Context    string
-	Port       int
+	Port       int    // local port of the port-forward fallback; 0 for a LoadBalancer env
+	Address    string // load balancer address (IP or hostname); empty for the fallback
 	URL        string
 	Kubeconfig string // file the context came from, empty when it was the default
 }
@@ -102,13 +103,29 @@ func LoadAll() ([]Env, error) {
 // cluster. `url` and `kubeconfig` are optional, and their absence is meaningful:
 // no `kubeconfig` means the context came from the default file.
 func load(dir string) (Env, error) {
-	port, err := readPort(dir)
-	if err != nil {
-		return Env{}, err
-	}
 	contextName, err := readContext(dir)
 	if err != nil {
 		return Env{}, err
+	}
+
+	// An environment has an `address` (a LoadBalancer env, no local port) or a
+	// `port` (the port-forward fallback). One with neither is an interrupted
+	// create, not an environment.
+	address, err := readStateFile(filepath.Join(dir, "address"), false)
+	if err != nil {
+		return Env{}, err
+	}
+	port := 0
+	if portText, err := readStateFile(filepath.Join(dir, "port"), false); err != nil {
+		return Env{}, err
+	} else if portText != "" {
+		port, err = strconv.Atoi(portText)
+		if err != nil {
+			return Env{}, fmt.Errorf("%s/port: %w", dir, err)
+		}
+	}
+	if port == 0 && address == "" {
+		return Env{}, fmt.Errorf("%s: %w", dir, ErrNotEnvironment)
 	}
 
 	url, err := readStateFile(filepath.Join(dir, "url"), false)
@@ -125,21 +142,10 @@ func load(dir string) (Env, error) {
 		Dir:        dir,
 		Context:    contextName,
 		Port:       port,
+		Address:    address,
 		URL:        url,
 		Kubeconfig: kubeconfig,
 	}, nil
-}
-
-func readPort(dir string) (int, error) {
-	text, err := readStateFile(filepath.Join(dir, "port"), true)
-	if err != nil {
-		return 0, err
-	}
-	port, err := strconv.Atoi(text)
-	if err != nil {
-		return 0, fmt.Errorf("%s/port: %w", dir, err)
-	}
-	return port, nil
 }
 
 func readContext(dir string) (string, error) {

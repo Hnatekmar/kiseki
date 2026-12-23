@@ -32,15 +32,57 @@ cmd_list() {
   done
   JSON_MODE="$json"
 
-  local dirs=()
+  # One row per environment, assembled from two sources: local state (which
+  # carries the port-forward fallback's port) and the cluster itself — a
+  # namespace named kiseki-* in any context is an environment, state or not,
+  # so a machine that has only the CLI and a kubeconfig lists environments it
+  # never created. Row fields: name|context|port|address|phase|url
+  local rows=() d name ctx port addr url phase ns c n r known
+  local saved_kubeconfig="${KUBECONFIG:-}"
+
   if [[ -d "$STATE_ROOT" ]]; then
-    local d
     for d in "$STATE_ROOT"/*/; do
-      [[ -d "$d" ]] && dirs+=("$d")
+      [[ -d "$d" ]] || continue
+      name="$(basename "$d")"
+      [[ "$name" =~ ^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$ ]] || continue
+      ctx="$(cat "$d/context" 2>/dev/null || true)"
+      [[ -n "$ctx" ]] || continue # an interrupted create, not an environment
+      port="$(cat "$d/port" 2>/dev/null || true)"
+      addr="$(cat "$d/address" 2>/dev/null || true)"
+      [[ -n "$port$addr" ]] || continue
+      url="$(cat "$d/url" 2>/dev/null || true)"
+      apply_env_kubeconfig "$d"
+      ns="kiseki-$name"
+      phase="$(env_phase "$ctx" "$ns")"
+      rows+=("$name|$ctx|${port:-0}|$addr|$phase|$url")
     done
   fi
 
-  if [[ ${#dirs[@]} -eq 0 ]]; then
+  # Back to the caller's kubeconfig before asking the cluster for discovery.
+  if [[ -n "$saved_kubeconfig" ]]; then
+    export KUBECONFIG="$saved_kubeconfig"
+  else
+    unset KUBECONFIG 2>/dev/null || true
+  fi
+
+  while read -r c n; do
+    [[ -n "$c" ]] || continue
+    known=0
+    for r in "${rows[@]:-}"; do
+      if [[ "${r%%|*}" == "$n" ]]; then
+        known=1
+        break
+      fi
+    done
+    [[ "$known" -eq 1 ]] && continue
+    rows+=("$n|$c|0|$(env_ssh_address "$c" "kiseki-$n")|$(env_phase "$c" "kiseki-$n")|")
+  done < <(discover_envs)
+
+  if [[ ${#rows[@]} -gt 0 ]]; then
+    mapfile -t rows < <(printf '%s\n' "${rows[@]}" | sort -t'|' -k1,1)
+  fi
+
+  if [[ ${#rows[@]} -eq 0 ]]; then
     if [[ "$json" -eq 1 ]]; then
       printf '[]\n'
     else
@@ -50,36 +92,114 @@ cmd_list() {
   fi
 
   if [[ "$json" -eq 0 ]]; then
-    printf '%-20s %-25s %-8s %-20s %-12s %s\n' NAME CONTEXT PORT NAMESPACE PHASE URL
-    printf '%s\n' "$(printf '%.0s-' {1..100})"
+    printf '%-20s %-25s %-8s %-16s %-20s %-12s %s\n' NAME CONTEXT PORT ADDRESS NAMESPACE PHASE URL
+    printf '%s\n' "$(printf '%.0s-' {1..120})"
   else
     printf '['
   fi
 
-  local first=1 name port ctx ns phase url dir
-  for dir in "${dirs[@]}"; do
-    apply_env_kubeconfig "$dir"
-    name="$(basename "$dir")"
-    port="$(cat "$dir/port")"
-    ctx="$(cat "$dir/context")"
+  local first=1
+  for r in "${rows[@]}"; do
+    IFS='|' read -r name ctx port addr phase url <<<"$r"
     ns="kiseki-$name"
-    url=""
-    [[ -f "$dir/url" ]] && url="$(cat "$dir/url")"
-    phase="$(env_phase "$ctx" "$ns")"
-
     if [[ "$json" -eq 1 ]]; then
       [[ "$first" -eq 1 ]] || printf ','
       first=0
-      printf '{"name":%s,"context":%s,"port":%s,"namespace":%s,"phase":%s,"url":%s}' \
-        "$(json_str "$name")" "$(json_str "$ctx")" "$port" \
+      printf '{"name":%s,"context":%s,"port":%s,"address":%s,"namespace":%s,"phase":%s,"url":%s}' \
+        "$(json_str "$name")" "$(json_str "$ctx")" "$port" "$(json_str "$addr")" \
         "$(json_str "$ns")" "$(json_str "$phase")" "$(json_str "$url")"
     else
-      printf '%-20s %-25s %-8s %-20s %-12s %s\n' "$name" "$ctx" "$port" "$ns" "$phase" "$url"
+      printf '%-20s %-25s %-8s %-16s %-20s %-12s %s\n' \
+        "$name" "$ctx" "$port" "$addr" "$ns" "$phase" "$url"
     fi
   done
 
   [[ "$json" -eq 1 ]] && printf ']\n'
   return 0
+}
+
+# kiseki ssh <name> [ssh-args...] — connect to an environment without needing
+# local state or an SSH Host block. The context comes from state when there is
+# one, otherwise the namespace is looked up in every context of the current
+# kubeconfig. The transport follows the Service: a LoadBalancer address means a
+# direct connection; with none (kind) the connection is bridged over a
+# port-forward (the saved tunnel when state exists, a throwaway otherwise).
+cmd_ssh() {
+  require_cmd kubectl
+
+  local target="${1:-}"
+  if [[ -z "$target" ]]; then
+    die "Usage: kiseki ssh <name> [ssh args...]"
+  fi
+  shift || true
+  local name="${target#kiseki-}"
+  local dir="$STATE_ROOT/$name"
+  local ns="kiseki-$name"
+  local ctx=""
+
+  if [[ -d "$dir" ]]; then
+    ctx="$(cat "$dir/context" 2>/dev/null || true)"
+    apply_env_kubeconfig "$dir"
+  fi
+  if [[ -z "$ctx" ]]; then
+    local c
+    while IFS= read -r c; do
+      [[ -n "$c" ]] || continue
+      if kubectl --context "$c" get namespace "$ns" >/dev/null 2>&1; then
+        ctx="$c"
+        break
+      fi
+    done < <(kubectl config get-contexts -o name 2>/dev/null || true)
+    [[ -n "$ctx" ]] || die "No environment named '$name': no local state and no namespace $ns in any kubeconfig context"
+  fi
+
+  local opts=(
+    -o StrictHostKeyChecking=no
+    -o UserKnownHostsFile=/dev/null
+    -o GlobalKnownHostsFile=/dev/null
+    -o CheckHostIP=no
+    -o ServerAliveInterval=30
+    -o ServerAliveCountMax=3
+    -o LogLevel=ERROR
+    -l root
+  )
+  local addr
+  addr="$(env_ssh_address "$ctx" "$ns")"
+  if [[ -n "$addr" ]]; then
+    exec ssh "${opts[@]}" -o HostKeyAlias="kiseki-$name" "$addr" "$@"
+  fi
+
+  local self
+  self="$(readlink -f "$0")"
+  if [[ -f "$dir/port" ]]; then
+    exec ssh "${opts[@]}" -o HostKeyAlias="kiseki-$name" \
+      -o ProxyCommand="$self proxy kiseki-$name" "$name" "$@"
+  fi
+
+  # No state and no address: a throwaway forward for this connection only.
+  local port="" p
+  for p in $(seq 2300 2399); do
+    if ! port_in_use "$p"; then
+      port="$p"
+      break
+    fi
+  done
+  [[ -n "$port" ]] || die "No free local port for the port-forward"
+  kubectl --context "$ctx" -n "$ns" port-forward "deployment/$ns" "$port:22" >/dev/null 2>&1 &
+  local fw=$!
+  trap 'kill "$fw" 2>/dev/null || true' EXIT
+  local deadline=$((SECONDS + 30))
+  until forward_healthy "$port"; do
+    if [[ $SECONDS -ge $deadline ]]; then
+      die "port-forward to $ns did not answer on 127.0.0.1:$port"
+    fi
+    sleep 0.5
+  done
+  ssh "${opts[@]}" -o HostKeyAlias="kiseki-$name" -p "$port" 127.0.0.1 "$@"
+  local rc=$?
+  kill "$fw" 2>/dev/null || true
+  trap - EXIT
+  return $rc
 }
 
 cmd_destroy() {

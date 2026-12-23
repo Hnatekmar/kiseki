@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"sync"
 
@@ -16,12 +17,22 @@ import (
 // answer it without a cluster; production always uses kube.Phase.
 var phase = kube.Phase
 
+// sshAddress resolves a discovered environment's LoadBalancer address, and
+// discover finds environments the cluster knows that local state does not.
+// Variables for the same reason as phase: `list` must be testable with neither
+// cluster nor state.
+var (
+	sshAddress = kube.SSHAddress
+	discover   = kube.Discover
+)
+
 // envJSON is the --json shape of one row. The field order matches the Bash
 // emitter byte for byte, and it is the only place the shape is written down.
 type envJSON struct {
 	Name      string `json:"name"`
 	Context   string `json:"context"`
 	Port      int    `json:"port"`
+	Address   string `json:"address"`
 	Namespace string `json:"namespace"`
 	Phase     string `json:"phase"`
 	URL       string `json:"url"`
@@ -49,6 +60,22 @@ func runList(args []string, out, errw io.Writer) int {
 		return 1
 	}
 
+	// Environments the cluster knows that state does not: created from another
+	// machine, or with a state directory that is gone. A namespace named
+	// kiseki-<name> in any context of the kubeconfig is the record; state wins
+	// when both describe the same name.
+	known := make(map[string]bool, len(envs))
+	for _, env := range envs {
+		known[env.Name] = true
+	}
+	for _, ref := range discover("") {
+		if known[ref.Name] {
+			continue
+		}
+		known[ref.Name] = true
+		envs = append(envs, state.Env{Name: ref.Name, Context: ref.Context})
+	}
+
 	if len(envs) == 0 {
 		if opts.json {
 			fmt.Fprintln(out, "[]")
@@ -57,6 +84,13 @@ func runList(args []string, out, errw io.Writer) int {
 		}
 		return 0
 	}
+
+	sort.Slice(envs, func(i, j int) bool {
+		if envs[i].Name != envs[j].Name {
+			return envs[i].Name < envs[j].Name
+		}
+		return envs[i].Context < envs[j].Context
+	})
 
 	// One row per environment. Rows are filled concurrently because each one asks
 	// a cluster with its own deadline: ten environments behind a dead VPN should
@@ -71,10 +105,19 @@ func runList(args []string, out, errw io.Writer) int {
 		go func(i int, env state.Env) {
 			defer wg.Done()
 			word, err := phase(env.Context, env.Namespace(), env.Kubeconfig)
+			addr := env.Address
+			if addr == "" && env.Port == 0 {
+				// A discovered env carries no state: the Service is the record
+				// of whether it is reachable directly or only by port-forward.
+				if a, aerr := sshAddress(env.Context, env.Namespace(), env.Kubeconfig); aerr == nil {
+					addr = a
+				}
+			}
 			rows[i] = envJSON{
 				Name:      env.Name,
 				Context:   env.Context,
 				Port:      env.Port,
+				Address:   addr,
 				Namespace: env.Namespace(),
 				Phase:     word,
 				URL:       env.URL,
@@ -103,10 +146,10 @@ func runList(args []string, out, errw io.Writer) int {
 		return printJSON(out, errw, rows)
 	}
 
-	fmt.Fprintf(out, "%-20s %-25s %-8s %-20s %-12s %s\n", "NAME", "CONTEXT", "PORT", "NAMESPACE", "PHASE", "URL")
-	fmt.Fprintln(out, strings.Repeat("-", 100))
+	fmt.Fprintf(out, "%-20s %-25s %-8s %-16s %-20s %-12s %s\n", "NAME", "CONTEXT", "PORT", "ADDRESS", "NAMESPACE", "PHASE", "URL")
+	fmt.Fprintln(out, strings.Repeat("-", 120))
 	for _, row := range rows {
-		fmt.Fprintf(out, "%-20s %-25s %-8d %-20s %-12s %s\n", row.Name, row.Context, row.Port, row.Namespace, row.Phase, row.URL)
+		fmt.Fprintf(out, "%-20s %-25s %-8d %-16s %-20s %-12s %s\n", row.Name, row.Context, row.Port, row.Address, row.Namespace, row.Phase, row.URL)
 	}
 	return 0
 }
