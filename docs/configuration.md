@@ -15,6 +15,9 @@ have no flag live.
 | `gpu.count` | `1` | |
 | `gpu.runtimeClassName` | `nvidia` | Must name an existing RuntimeClass |
 | `ssh.authorizedKey` | `""` | Use `--set-file` |
+| `ssh.lb.enabled` | `true` | ssh-only LoadBalancer Service `<release>-ssh`; its external address (MetalLB VIP / cloud LB hostname) is what `kiseki create` writes as a direct Host block — still `<pending>` (kind) falls back to the port-forward path |
+| `ssh.lb.sourceRanges` | homelab VLANs (srv, mgmt, iot) | `loadBalancerSourceRanges`; `null` removes the filter |
+| `ssh.lb.annotations` | `{}` | Extra annotations on the ssh Service (e.g. a MetalLB address-pool) |
 | `extraEnv` | one optional `EXA_API_KEY` ref | Extra `EnvVar` entries for the kiseki container: `value` or `valueFrom` (e.g. `secretKeyRef` to a secret synced by ESO). `*_API_KEY` entries are also written to `/etc/profile.d/50-kiseki-search.sh` and `~/.zshenv`, because sshd does not forward the container environment into SSH sessions |
 | `dots.enabled` | `true` | Clones `dots.repo` and runs its installer at start; `false` leaves a plain Fedora shell |
 | `dots.repo` | `https://github.com/Hnatekmar/dots.git` | |
@@ -84,6 +87,30 @@ The Deployment uses the `Recreate` strategy so a restart detaches the
 ```bash
 kubectl rollout restart deployment/kiseki-<name> -n kiseki-<name>
 ```
+
+## SSH access
+
+SSH is published on a Service of its own, `<release>-ssh`: type LoadBalancer,
+port 22 only — never the ingress http port, so an app published with
+`--address` does not land on the load balancer. What the cluster does with that
+Service decides how the CLI connects:
+
+- **an external address** (`status.loadBalancer.ingress[0]`: a MetalLB VIP on
+  the homelab dev cluster, a hostname from a cloud controller) → `kiseki create`
+  waits for it (`KISEKI_SSH_LB_WAIT` seconds, default 15) and writes a direct
+  `HostName` / `HostKeyAlias` block; the state directory holds `address`
+  instead of `port`;
+- **no address** — the Service stays `<pending>` on a cluster with no load
+  balancer (kind) or with a chart before 0.4.7 — → the port-forward fallback is
+  unchanged (`ProxyCommand … proxy %h`, local port in the state directory).
+
+`kiseki list` and `kiseki ssh <name>` work from any machine that has the CLI
+and a kubeconfig, local state or not: `list` also reports environments it
+discovers in the cluster (a namespace named `kiseki-<name>` in any context) and
+reads the Service's address for the ones it did not create, and `kiseki ssh
+<name>` picks the transport the same way — direct to the address when there is
+one, a port-forward bridge otherwise. `ssh kiseki-<name>` keeps working wherever
+`create` wrote the Host block.
 
 ## Docker
 
