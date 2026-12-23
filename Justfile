@@ -99,6 +99,10 @@ lint: syntax
     # sidecars and dind
     helm template test charts/kiseki --set ssh.authorizedKey=test --set-json 'extraContainers=[{"name":"redis","image":"redis:7-alpine","ports":[{"name":"redis","containerPort":6379}]}]' | grep -q 'name: redis'
     helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q 'privileged: true'
+    # dind binds the pod loopback only — never the wildcard address
+    helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q -- '--host=tcp://127.0.0.1:2375'
+    ! helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q '0.0.0.0:2375'
+    ! helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q 'DOCKER_TLS_CERTDIR'
     # debugger capability is opt-in: the default pod must still be able to run
     # under the baseline Pod Security level
     ! helm template test charts/kiseki --set ssh.authorizedKey=test | grep -q 'SYS_PTRACE'

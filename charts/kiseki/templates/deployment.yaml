@@ -204,15 +204,21 @@ spec:
           image: "{{ $docker.image.repository }}:{{ $docker.image.tag }}"
           imagePullPolicy: {{ $docker.image.pullPolicy | default "IfNotPresent" }}
           # dind must create namespaces and mount overlayfs; no unprivileged
-          # variant supports docker build inside a pod.
+          # variant supports docker build inside a pod. That makes a docker
+          # environment trusted code: anything that can reach this daemon can
+          # reach the node (the escape test proved the path). What the flag
+          # below does and does not buy is in docs/configuration.md.
           securityContext:
             privileged: true
-          env:
-            # An empty value disables TLS certificate generation, so dockerd
-            # listens on 2375 without client certificates. The socket lives in
-            # the pod's network namespace.
-            - name: DOCKER_TLS_CERTDIR
-              value: ""
+          # Passing dockerd's flags explicitly replaces the image entrypoint's
+          # own default (TLS off makes it bind the wildcard address), so the
+          # API listens on the pod's loopback only. Sidecars share the pod
+          # netns, so DOCKER_HOST=tcp://127.0.0.1:2375 still works in the dev
+          # container; no other pod can reach it. No TLS: loopback only.
+          args:
+            - dockerd
+            - --host=unix:///var/run/docker.sock
+            - --host=tcp://127.0.0.1:2375
           volumeMounts:
             - name: docker-data
               mountPath: /var/lib/docker
