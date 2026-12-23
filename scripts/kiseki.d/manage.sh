@@ -146,6 +146,9 @@ cmd_ssh() {
   require_cmd kubectl
   shift || true
   local name="${target#kiseki-}"
+  # The name becomes a path under the state root and a namespace suffix; the
+  # same rule create enforces keeps "../x" and the like out.
+  [[ "$name" =~ ^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$ ]] || die "Invalid environment name '$name'"
   local dir="$STATE_ROOT/$name"
   local ns="kiseki-$name"
   local ctx=""

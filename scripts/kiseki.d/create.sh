@@ -429,13 +429,20 @@ cmd_create() {
   # cloud controller's hostname) means a direct Host block; still <pending>
   # after the wait (kind, a cluster with no load balancer) keeps the
   # port-forward path. KISEKI_SSH_LB_WAIT overrides the wait in seconds.
-  local ssh_addr="" lb_deadline=$((SECONDS + ${KISEKI_SSH_LB_WAIT:-15})) lb_out
+  local lb_wait="${KISEKI_SSH_LB_WAIT:-15}"
+  [[ "$lb_wait" =~ ^[0-9]+$ ]] || lb_wait=15
+  local ssh_addr="" lb_deadline=$((SECONDS + lb_wait)) lb_out
   while [[ -z "$ssh_addr" && $SECONDS -lt $lb_deadline ]]; do
     if ! lb_out="$(kubectl --context "$ctx" -n "$ns" get service "$ns-ssh" \
       -o jsonpath='{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null)"; then
       break # no ssh Service (chart before 0.4.7, or no access): port-forward path
     fi
-    ssh_addr="$lb_out"
+    # The status field is cluster-written; keep the values that are a plausible
+    # address (an IP or a hostname) and ignore anything else rather than
+    # writing it into the Host block.
+    if [[ "$lb_out" =~ ^[A-Za-z0-9.:-]+$ ]]; then
+      ssh_addr="$lb_out"
+    fi
     [[ -n "$ssh_addr" ]] || sleep 1
   done
 
