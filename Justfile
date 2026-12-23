@@ -101,9 +101,9 @@ lint: syntax
     helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q 'privileged: true'
     # SSH endpoint: an ssh-only LoadBalancer Service whose address decides the
     # transport; off with lb.enabled=false, no source filter when the list is empty
-    helm template test charts/kiseki --set ssh.authorizedKey=test | grep -A30 'name: test-ssh$' | grep -q 'type: LoadBalancer'
-    helm template test charts/kiseki --set ssh.authorizedKey=test | grep -A40 'name: test-ssh$' | grep -q 'loadBalancerSourceRanges:'
-    [ "$(helm template test charts/kiseki --set ssh.authorizedKey=test --set ingress.enabled=true --set ingress.host=app.example.com | grep -c 'type: LoadBalancer')" = 1 ]
+    helm template test charts/kiseki --set ssh.authorizedKey=test | awk '/name: test-ssh$/{f=1} f{print} f&&/^---/{exit}' | grep -q 'type: LoadBalancer'
+    helm template test charts/kiseki --set ssh.authorizedKey=test | awk '/name: test-ssh$/{f=1} f{print} f&&/^---/{exit}' | grep -q 'loadBalancerSourceRanges:'
+    [ "$(helm template test charts/kiseki --set ssh.authorizedKey=test --set ingress.enabled=true --set ingress.host=app.example.com | grep -c 'type: LoadBalancer' || true)" = 1 ]
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set-json 'ssh.lb.sourceRanges=[]' | grep -q 'loadBalancerSourceRanges:'
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set ssh.lb.enabled=false | grep -q 'name: test-ssh$'
     @./scripts/kiseki.sh ssh 2>&1 | grep -q 'Usage: kiseki ssh'

@@ -62,17 +62,19 @@ func runList(args []string, out, errw io.Writer) int {
 
 	// Environments the cluster knows that state does not: created from another
 	// machine, or with a state directory that is gone. A namespace named
-	// kiseki-<name> in any context of the kubeconfig is the record; state wins
-	// when both describe the same name.
+	// kiseki-<name> in any context of the kubeconfig is the record; a row is
+	// identified by (name, context), so a same-named env in another context
+	// still gets its own row.
 	known := make(map[string]bool, len(envs))
 	for _, env := range envs {
-		known[env.Name] = true
+		known[env.Name+"\x00"+env.Context] = true
 	}
 	for _, ref := range discover("") {
-		if known[ref.Name] {
+		key := ref.Name + "\x00" + ref.Context
+		if known[key] {
 			continue
 		}
-		known[ref.Name] = true
+		known[key] = true
 		envs = append(envs, state.Env{Name: ref.Name, Context: ref.Context})
 	}
 
@@ -105,13 +107,17 @@ func runList(args []string, out, errw io.Writer) int {
 		go func(i int, env state.Env) {
 			defer wg.Done()
 			word, err := phase(env.Context, env.Namespace(), env.Kubeconfig)
+			// The Service is the live record of the endpoint: it covers both a
+			// discovered env (no state) and a state env whose address changed or
+			// that gained a LoadBalancer Service through a chart upgrade. The
+			// recorded address is the fallback when the lookup fails.
 			addr := env.Address
-			if addr == "" && env.Port == 0 {
-				// A discovered env carries no state: the Service is the record
-				// of whether it is reachable directly or only by port-forward.
-				if a, aerr := sshAddress(env.Context, env.Namespace(), env.Kubeconfig); aerr == nil {
-					addr = a
+			if a, aerr := sshAddress(env.Context, env.Namespace(), env.Kubeconfig); aerr != nil {
+				if err == nil {
+					err = aerr
 				}
+			} else if a != "" {
+				addr = a
 			}
 			rows[i] = envJSON{
 				Name:      env.Name,

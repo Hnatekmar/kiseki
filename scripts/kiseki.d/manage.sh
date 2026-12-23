@@ -36,8 +36,11 @@ cmd_list() {
   # carries the port-forward fallback's port) and the cluster itself — a
   # namespace named kiseki-* in any context is an environment, state or not,
   # so a machine that has only the CLI and a kubeconfig lists environments it
-  # never created. Row fields: name|context|port|address|phase|url
-  local rows=() d name ctx port addr url phase ns c n r known
+  # never created. Row fields are joined with \x1f (unit separator — not IFS
+  # whitespace, so empty fields survive `read`, and it cannot occur in a
+  # context, URL, hostname or phase word): name, context, port, address,
+  # phase, url.
+  local rows=() sorted=() line d name ctx port addr url phase ns c n r known live_addr
   local saved_kubeconfig="${KUBECONFIG:-}"
 
   if [[ -d "$STATE_ROOT" ]]; then
@@ -54,7 +57,11 @@ cmd_list() {
       apply_env_kubeconfig "$d"
       ns="kiseki-$name"
       phase="$(env_phase "$ctx" "$ns")"
-      rows+=("$name|$ctx|${port:-0}|$addr|$phase|$url")
+      # The Service is the live record of the endpoint: an env upgraded to the
+      # LoadBalancer chart gains an address, and a reassigned one stays current.
+      live_addr="$(env_ssh_address "$ctx" "$ns")"
+      [[ -n "$live_addr" ]] && addr="$live_addr"
+      rows+=("$name"$'\x1f'"$ctx"$'\x1f'"${port:-0}"$'\x1f'"$addr"$'\x1f'"$phase"$'\x1f'"$url")
     done
   fi
 
@@ -69,17 +76,24 @@ cmd_list() {
     [[ -n "$c" ]] || continue
     known=0
     for r in "${rows[@]:-}"; do
-      if [[ "${r%%|*}" == "$n" ]]; then
+      case "$r" in
+      "$n"$'\x1f'"$c"$'\x1f'*)
         known=1
         break
-      fi
+        ;;
+      esac
     done
     [[ "$known" -eq 1 ]] && continue
-    rows+=("$n|$c|0|$(env_ssh_address "$c" "kiseki-$n")|$(env_phase "$c" "kiseki-$n")|")
+    local row
+    row="$n"$'\x1f'"$c"$'\x1f'"0"$'\x1f'"$(env_ssh_address "$c" "kiseki-$n")"$'\x1f'"$(env_phase "$c" "kiseki-$n")"$'\x1f'""
+    rows+=("$row")
   done < <(discover_envs)
 
   if [[ ${#rows[@]} -gt 0 ]]; then
-    mapfile -t rows < <(printf '%s\n' "${rows[@]}" | sort -t'|' -k1,1)
+    while IFS= read -r line; do
+      sorted+=("$line")
+    done < <(printf '%s\n' "${rows[@]}" | sort -t$'\x1f' -k1,1)
+    rows=("${sorted[@]}")
   fi
 
   if [[ ${#rows[@]} -eq 0 ]]; then
@@ -100,7 +114,7 @@ cmd_list() {
 
   local first=1
   for r in "${rows[@]}"; do
-    IFS='|' read -r name ctx port addr phase url <<<"$r"
+    IFS=$'\x1f' read -r name ctx port addr phase url <<<"$r"
     ns="kiseki-$name"
     if [[ "$json" -eq 1 ]]; then
       [[ "$first" -eq 1 ]] || printf ','
@@ -125,12 +139,11 @@ cmd_list() {
 # direct connection; with none (kind) the connection is bridged over a
 # port-forward (the saved tunnel when state exists, a throwaway otherwise).
 cmd_ssh() {
-  require_cmd kubectl
-
   local target="${1:-}"
   if [[ -z "$target" ]]; then
     die "Usage: kiseki ssh <name> [ssh args...]"
   fi
+  require_cmd kubectl
   shift || true
   local name="${target#kiseki-}"
   local dir="$STATE_ROOT/$name"
@@ -195,8 +208,8 @@ cmd_ssh() {
     fi
     sleep 0.5
   done
-  ssh "${opts[@]}" -o HostKeyAlias="kiseki-$name" -p "$port" 127.0.0.1 "$@"
-  local rc=$?
+  local rc=0
+  ssh "${opts[@]}" -o HostKeyAlias="kiseki-$name" -p "$port" 127.0.0.1 "$@" || rc=$?
   kill "$fw" 2>/dev/null || true
   trap - EXIT
   return $rc

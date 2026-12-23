@@ -363,7 +363,7 @@ wait_for_environment() {
 # load balancer: the Service stays <pending>) or the chart predates it.
 env_ssh_address() {
   local ctx="$1" ns="$2"
-  kubectl --context "$ctx" -n "$ns" get service "$ns-ssh" \
+  kubectl --context "$ctx" --request-timeout=10s -n "$ns" get service "$ns-ssh" \
     -o jsonpath='{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true
 }
 
@@ -376,9 +376,9 @@ discover_envs() {
   while IFS= read -r ctx; do
     [[ -n "$ctx" ]] || continue
     while IFS= read -r ns; do
-      [[ "$ns" == kiseki-* ]] || continue
-      printf '%s %s\n' "$ctx" "${ns#kiseki-}"
-    done < <(kubectl --context "$ctx" get namespaces \
+      [[ "$ns" =~ ^kiseki-([a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?)$ ]] || continue
+      printf '%s %s\n' "$ctx" "${BASH_REMATCH[1]}"
+    done < <(kubectl --context "$ctx" --request-timeout=5s get namespaces \
       -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
   done < <(kubectl config get-contexts -o name 2>/dev/null || true)
 }

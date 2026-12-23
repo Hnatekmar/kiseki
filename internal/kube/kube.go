@@ -15,8 +15,8 @@ package kube
 import (
 	"context"
 	"path/filepath"
+	"regexp"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -87,6 +87,11 @@ func SSHAddress(contextName, ns, kubeconfig string) (string, error) {
 	return svc.Status.LoadBalancer.Ingress[0].Hostname, nil
 }
 
+// discoverName is the naming rule create enforces (internal/state's envName)
+// applied to a namespace: `kiseki-` plus a valid environment name, so a
+// stray namespace like `kiseki-` or `kiseki-Foo` is not reported as one.
+var discoverName = regexp.MustCompile(`^kiseki-([a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?)$`)
+
 // EnvRef names an environment found in the cluster rather than in local state.
 type EnvRef struct {
 	Name    string
@@ -126,8 +131,8 @@ func Discover(kubeconfig string) []EnvRef {
 			}
 			var refs []EnvRef
 			for _, n := range list.Items {
-				if strings.HasPrefix(n.Name, "kiseki-") {
-					refs = append(refs, EnvRef{Name: strings.TrimPrefix(n.Name, "kiseki-"), Context: ctxName})
+				if m := discoverName.FindStringSubmatch(n.Name); m != nil {
+					refs = append(refs, EnvRef{Name: m[1], Context: ctxName})
 				}
 			}
 			mu.Lock()
