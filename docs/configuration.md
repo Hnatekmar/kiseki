@@ -85,6 +85,23 @@ The Deployment uses the `Recreate` strategy so a restart detaches the
 kubectl rollout restart deployment/kiseki-<name> -n kiseki-<name>
 ```
 
+## Docker
+
+`--docker` adds a privileged `docker:dind` sidecar and points the dev container
+at it with `DOCKER_HOST=tcp://127.0.0.1:2375`. The sidecar starts dockerd with
+explicit `--host` flags: the image entrypoint would otherwise add
+`tcp://0.0.0.0:2375`, exposing an unauthenticated Docker API on the flat pod
+network. With the flags it listens on the pod's loopback and its own unix socket
+only — sidecars share the pod netns, so the dev container still reaches it and
+no other pod can.
+
+That removes the cross-pod exposure, not the trust model: the sidecar must be
+privileged (no unprivileged variant builds images inside a pod), so anything in
+the environment can reach a daemon that can reach the node. Treat a `--docker`
+environment as trusted code; run untrusted code in an environment without
+`--docker`. The namespace has to be labeled for privileged Pod Security
+admission.
+
 ## Ingress
 
 `ingress.enabled` requires `ingress.host`. The chart renders one Service port and
