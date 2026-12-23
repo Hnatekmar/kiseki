@@ -27,7 +27,7 @@ have no flag live.
 | `fullnameOverride` | `""` | Optional resource-name override; defaults to the release name |
 | `storage.enabled` | `false` | |
 | `storage.size` | `10Gi` | |
-| `storage.storageClass` | `truenas-nvmeof` | |
+| `storage.storageClass` | `truenas-nvmeof-kiseki` | The homelab scratch class: TrueNAS `data/encrypted/kiseki` — encrypted at rest, hourly local snapshots, no backup (ADR 0007) |
 | `ingress.enabled` | `false` | |
 | `ingress.host` / `ingress.port` | `""` / `3000` | |
 | `ingress.className` | `nginx` | |
@@ -66,6 +66,17 @@ path, or use a PVC created alongside the release.
 `/root` survives a restart: dotfiles, toolchains, caches, shell history, and the
 dots bootstrap. `/workdir` stays ephemeral because provisioning pulls the dots
 checkout again on every start.
+
+The claim is scratch, not a record: the source of truth is outside the
+environment — code pushed to the forge, deliverables on the shared NAS tree,
+decisions in memory — and `kiseki destroy` deletes the volume. The homelab dev
+cluster's default class, `truenas-nvmeof-kiseki`, sits on the TrueNAS dataset
+`data/encrypted/kiseki`, a child of the encrypted root: the zvols are encrypted
+at rest (same passphrase key, unlocked with the rest of `data/encrypted` after a
+NAS power cycle), an hourly recursive snapshot task keeps 48 hours of them on
+the NAS so a mistake inside the environment can be undone, and nothing is
+replicated to the backup pool. Restoring is manual ZFS work on the NAS; there is
+no `kiseki restore`.
 
 The Deployment uses the `Recreate` strategy so a restart detaches the
 `ReadWriteOnce` volume before the new pod starts. To restart an environment:

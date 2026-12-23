@@ -96,9 +96,16 @@ storage:
   # (dotfiles, toolchains, shell history, the dots bootstrap) survives a pod
   # restart. /workdir stays ephemeral: it only holds the dots checkout that
   # provisioning pulls on every start.
+  #
+  # The claim is scratch, not a record: the source of truth is the forge (push
+  # before destroy) and the shared NAS tree for deliverables. The homelab
+  # cluster's class (truenas-nvmeof-kiseki) keeps the zvols encrypted at rest —
+  # TrueNAS dataset data/encrypted/kiseki, a child of the encrypted root — with
+  # hourly local snapshots on the NAS for undoing a mistake; nothing is
+  # replicated to the backup pool (ADR 0007).
   enabled: false
   size: 10Gi
-  storageClass: truenas-nvmeof
+  storageClass: truenas-nvmeof-kiseki
 
 # One container port published through an Ingress. The dev container listens on
 # `port`; the chart adds a Service port and an Ingress rule for `host`.
