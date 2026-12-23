@@ -21,6 +21,7 @@ var cliCommands = []cliCommand{
 	{name: "create", summary: "Create a new dev environment", usage: "[<name>] [flags]", flags: (&createOptions{}).register},
 	{name: "list", summary: "List all active environments", usage: "[--json]", flags: (&listOptions{}).register},
 	{name: "ssh", summary: "Connect to an environment (LoadBalancer or port-forward)", usage: "<name> [args]"},
+	{name: "ssh-config", summary: "Print (or install) SSH config for ssh-riding tools", usage: "[--write]"},
 	{name: "destroy", summary: "Destroy an environment", usage: "<name> [-f]", flags: (&destroyOptions{}).register},
 	{name: "example", summary: "Print the sidecar values example, or write it", usage: "[--output FILE]", flags: (&exampleOptions{}).register},
 	{name: "proxy", summary: "Proxy SSH traffic (internal)", usage: "<alias>"},

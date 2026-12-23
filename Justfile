@@ -107,6 +107,8 @@ lint: syntax
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set-json 'ssh.lb.sourceRanges=[]' | grep -q 'loadBalancerSourceRanges:'
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set ssh.lb.enabled=false | grep -q 'name: test-ssh$'
     @./scripts/kiseki.sh ssh 2>&1 | grep -q 'Usage: kiseki ssh'
+    @./scripts/kiseki.sh ssh-config --nope 2>&1 | grep -q 'Unknown flag: --nope'
+    @./scripts/kiseki.sh ssh-config extra 2>&1 | grep -q 'Unexpected argument: extra'
     # dind binds the pod loopback only — never the wildcard address
     helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q -- '--host=tcp://127.0.0.1:2375'
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q '0.0.0.0:2375'

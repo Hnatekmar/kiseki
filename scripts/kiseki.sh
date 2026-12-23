@@ -21,6 +21,7 @@ Commands:
   create [<name>] [options]   Create a new dev environment
   list [--json]               List all active environments
   ssh <name> [args]           Connect to an environment (LoadBalancer or port-forward)
+  ssh-config [--write]        Print (or install) SSH config for ssh-riding tools
   destroy <name> [-f]         Destroy an environment
   example [--output FILE]     Print the sidecar values example, or write it
   proxy <alias>               Proxy SSH traffic (internal)
@@ -74,6 +75,7 @@ main() {
   create) cmd_create "$@" ;;
   list) cmd_list "$@" ;;
   ssh) cmd_ssh "$@" ;;
+  ssh-config) cmd_ssh_config "$@" ;;
   destroy) cmd_destroy "$@" ;;
   example) cmd_example "$@" ;;
   proxy) cmd_proxy "$@" ;;

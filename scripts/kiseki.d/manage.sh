@@ -132,12 +132,128 @@ cmd_list() {
   return 0
 }
 
+# One "name<US>context<US>address" line per known environment — the union of
+# local state and namespaces discovered across the kubeconfig's contexts, with
+# the address read live from the env's ssh Service (empty when it has none).
+# US (\x1f) is the separator: not IFS whitespace, so an empty address survives
+# `read`, and it cannot appear in a name, context or hostname.
+collect_endpoints() {
+  local saved_kubeconfig="${KUBECONFIG:-}" d name ctx addr c n known r live_addr
+  local rows=()
+
+  if [[ -d "$STATE_ROOT" ]]; then
+    for d in "$STATE_ROOT"/*/; do
+      [[ -d "$d" ]] || continue
+      name="$(basename "$d")"
+      [[ "$name" =~ ^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$ ]] || continue
+      ctx="$(cat "$d/context" 2>/dev/null || true)"
+      [[ -n "$ctx" ]] || continue
+      apply_env_kubeconfig "$d"
+      live_addr="$(env_ssh_address "$ctx" "kiseki-$name")"
+      [[ -n "$live_addr" ]] || live_addr="$(cat "$d/address" 2>/dev/null || true)"
+      rows+=("$name"$'\x1f'"$ctx"$'\x1f'"$live_addr")
+    done
+  fi
+
+  if [[ -n "$saved_kubeconfig" ]]; then
+    export KUBECONFIG="$saved_kubeconfig"
+  else
+    unset KUBECONFIG 2>/dev/null || true
+  fi
+
+  while read -r c n; do
+    [[ -n "$c" ]] || continue
+    known=0
+    for r in "${rows[@]:-}"; do
+      case "$r" in
+      "$n"$'\x1f'"$c"$'\x1f'*)
+        known=1
+        break
+        ;;
+      esac
+    done
+    [[ "$known" -eq 1 ]] && continue
+    rows+=("$n"$'\x1f'"$c"$'\x1f'"$(env_ssh_address "$c" "kiseki-$n")")
+  done < <(discover_envs)
+
+  if [[ ${#rows[@]} -gt 0 ]]; then
+    printf '%s\n' "${rows[@]}" | sort -t$'\x1f' -k1,1
+  fi
+}
+
+# kiseki ssh-config [--write] — the SSH config other tools need: a Host block
+# per known environment, so anything that shells out to `ssh kiseki-<name>`
+# (herdr-core, VS Code Remote-SSH, sftp, scp) reaches the same room the CLI
+# does. Printed to stdout by default; --write installs it as the managed file
+# ~/.ssh/config.d/kiseki (and makes sure ~/.ssh/config includes it). A
+# LoadBalancer env gets HostName/HostKeyAlias; one without an address gets a
+# `ProxyCommand <this script> proxy` that works from any machine with a
+# kubeconfig.
+cmd_ssh_config() {
+  local write=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+    --write)
+      write=1
+      shift
+      ;;
+    -*) die "Unknown flag: $1" ;;
+    *) die "Unexpected argument: $1" ;;
+    esac
+  done
+  require_cmd kubectl
+
+  local self name ctx addr out="" n=0
+  self="$(readlink -f "$0")"
+  while IFS=$'\x1f' read -r name ctx addr; do
+    [[ -n "$name" ]] || continue
+    n=$((n + 1))
+    out+=$'\n'
+    out+="# >>> kiseki $name >>>"$'\n'
+    out+="Host kiseki-$name"$'\n'
+    out+="    User root"$'\n'
+    if [[ -n "$addr" ]]; then
+      out+="    HostName $addr"$'\n'
+      out+="    HostKeyAlias kiseki-$name"$'\n'
+    else
+      out+="    ProxyCommand $self proxy kiseki-$name"$'\n'
+    fi
+    out+="    StrictHostKeyChecking no"$'\n'
+    out+="    UserKnownHostsFile /dev/null"$'\n'
+    out+="    GlobalKnownHostsFile /dev/null"$'\n'
+    out+="    CheckHostIP no"$'\n'
+    out+="    ServerAliveInterval 30"$'\n'
+    out+="    ServerAliveCountMax 3"$'\n'
+    out+="    LogLevel ERROR"$'\n'
+    out+="# <<< kiseki $name <<<"$'\n'
+  done < <(collect_endpoints)
+
+  if [[ "$write" -eq 0 ]]; then
+    printf '%s' "$out"
+    return 0
+  fi
+
+  if [[ "$n" -eq 0 ]]; then
+    rm -f "$MANAGED_SSH"
+    printf 'kiseki: no environments; removed %s\n' "$MANAGED_SSH"
+    return 0
+  fi
+  ensure_ssh_config
+  local tmp
+  tmp="$(mktemp)"
+  printf '%s' "$out" >"$tmp"
+  install -m 0644 "$tmp" "$MANAGED_SSH"
+  rm -f "$tmp"
+  printf 'kiseki: wrote %s (%s environment%s)\n' "$MANAGED_SSH" "$n" "$([[ "$n" -eq 1 ]] && echo "" || echo "s")"
+}
+
 # kiseki ssh <name> [ssh-args...] — connect to an environment without needing
 # local state or an SSH Host block. The context comes from state when there is
 # one, otherwise the namespace is looked up in every context of the current
 # kubeconfig. The transport follows the Service: a LoadBalancer address means a
-# direct connection; with none (kind) the connection is bridged over a
-# port-forward (the saved tunnel when state exists, a throwaway otherwise).
+# direct connection; with none (kind) the connection is bridged through
+# `kiseki proxy`, which resolves the context and tunnel itself when this
+# machine has no state for the environment.
 cmd_ssh() {
   local target="${1:-}"
   if [[ -z "$target" ]]; then
@@ -187,35 +303,11 @@ cmd_ssh() {
 
   local self
   self="$(readlink -f "$0")"
-  if [[ -f "$dir/port" ]]; then
-    exec ssh "${opts[@]}" -o HostKeyAlias="kiseki-$name" \
-      -o ProxyCommand="$self proxy kiseki-$name" "$name" "$@"
-  fi
-
-  # No state and no address: a throwaway forward for this connection only.
-  local port="" p
-  for p in $(seq 2300 2399); do
-    if ! port_in_use "$p"; then
-      port="$p"
-      break
-    fi
-  done
-  [[ -n "$port" ]] || die "No free local port for the port-forward"
-  kubectl --context "$ctx" -n "$ns" port-forward "deployment/$ns" "$port:22" >/dev/null 2>&1 &
-  local fw=$!
-  trap 'kill "$fw" 2>/dev/null || true' EXIT
-  local deadline=$((SECONDS + 30))
-  until forward_healthy "$port"; do
-    if [[ $SECONDS -ge $deadline ]]; then
-      die "port-forward to $ns did not answer on 127.0.0.1:$port"
-    fi
-    sleep 0.5
-  done
-  local rc=0
-  ssh "${opts[@]}" -o HostKeyAlias="kiseki-$name" -p "$port" 127.0.0.1 "$@" || rc=$?
-  kill "$fw" 2>/dev/null || true
-  trap - EXIT
-  return $rc
+  # No LoadBalancer address (kind, an old chart): bridge over a port-forward.
+  # The proxy resolves the context and the tunnel itself when this machine has
+  # no state for the environment.
+  exec ssh "${opts[@]}" -o HostKeyAlias="kiseki-$name" \
+    -o ProxyCommand="$self proxy kiseki-$name" "$name" "$@"
 }
 
 cmd_destroy() {

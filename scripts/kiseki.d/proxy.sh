@@ -52,12 +52,57 @@ cmd_proxy() {
   local env_name="${alias_name#kiseki-}"
 
   local dir="$STATE_ROOT/$env_name"
-  [[ -d "$dir" ]] || {
-    err "No state for '$env_name'. Run 'kiseki list' for active environments."
-    exit 1
-  }
 
-  load_state "$dir"
+  if [[ -d "$dir" ]]; then
+    load_state "$dir"
+  else
+    # Stateless bridge: an SSH block written by `kiseki ssh-config --write` on
+    # another machine carries no state. Find the context by the namespace, a
+    # ready pod and a free local port; the trap kills the forward when socat
+    # exits (the SSH connection closed).
+    local c
+    CTX=""
+    while IFS= read -r c; do
+      [[ -n "$c" ]] || continue
+      if kubectl --context "$c" get namespace "kiseki-$env_name" >/dev/null 2>&1; then
+        CTX="$c"
+        break
+      fi
+    done < <(kubectl config get-contexts -o name 2>/dev/null || true)
+    [[ -n "$CTX" ]] || {
+      err "No environment named '$env_name': no local state and no namespace kiseki-$env_name in any kubeconfig context"
+      exit 1
+    }
+
+    local READY_POD=""
+    if ! wait_for_ready_pod "$CTX" "kiseki-$env_name" "app.kubernetes.io/instance=kiseki-$env_name"; then
+      echo "Pod is not ready after 300s. Check logs with:" >&2
+      echo "  kubectl --context $CTX logs -l app.kubernetes.io/instance=kiseki-$env_name -n kiseki-$env_name" >&2
+      exit 1
+    fi
+
+    local port="" p
+    for p in $(seq 2300 2399); do
+      if ! port_in_use "$p"; then
+        port="$p"
+        break
+      fi
+    done
+    [[ -n "$port" ]] || {
+      err "No free local port for the port-forward"
+      exit 1
+    }
+
+    kubectl --context "$CTX" port-forward -n "kiseki-$env_name" "pod/$READY_POD" "$port:22" >/dev/null 2>&1 &
+    local fw=$!
+    trap 'kill "$fw" 2>/dev/null || true' EXIT
+    if ! wait_for_forward "$port"; then
+      err "SSH forward on port $port did not answer"
+      exit 1
+    fi
+    socat - "TCP:127.0.0.1:$port"
+    exit $?
+  fi
 
   # Resolve the current pod before touching the forward. Targeting the pod
   # directly avoids pinning a Service endpoint that still points at the pod
