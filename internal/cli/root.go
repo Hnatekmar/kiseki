@@ -30,7 +30,7 @@ func Run(args []string, out, errw io.Writer, in io.Reader) int {
 	case "help", "-h", "--help":
 		printHelp(out)
 		return 0
-	case "create", "destroy", "proxy":
+	case "create", "destroy", "proxy", "ssh":
 		// Ported one at a time. Until a subcommand lands here, the legacy script
 		// still owns it, so the binary is usable throughout the migration.
 		return delegate(cmd, args, out, errw, in)
@@ -65,9 +65,9 @@ func delegate(sub string, args []string, out, errw io.Writer, in io.Reader) int 
 	}
 	cmd := exec.Command(prog, argv...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errw
-	if sub == "proxy" {
-		// The delegated proxy is an SSH transport: socat writes the session to
-		// stdout byte for byte, so it must reach the real descriptor rather than
+	if sub == "proxy" || sub == "ssh" {
+		// Both delegated commands are SSH transports: socat/ssh write the session
+		// to stdout byte for byte, so it must reach the real descriptor rather than
 		// a writer a caller supplied.
 		cmd.Stdin, cmd.Stdout = os.Stdin, os.Stdout
 	}

@@ -1,0 +1,32 @@
+{{- $lb := (.Values.ssh | default dict).lb | default dict }}
+{{- if $lb.enabled }}
+# The SSH endpoint: ssh-only on purpose, so a LoadBalancer can publish it without
+# dragging the ingress http port onto the VIP. `kiseki create` reads
+# status.loadBalancer.ingress from this Service: an address (IP from MetalLB, a
+# hostname from a cloud controller) means a direct Host block; still <pending>
+# (kind, no LB controller) means the port-forward path.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kiseki.fullname" . }}-ssh
+  labels:
+    {{- include "kiseki.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ssh
+  {{- with $lb.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: LoadBalancer
+  selector:
+    {{- include "kiseki.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: ssh
+      port: 22
+      targetPort: ssh
+      protocol: TCP
+  {{- with $lb.sourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"forgejo.srv.hnatekmar.dev/hnatekmar/kiseki/internal/kube"
 )
 
 // stubPhase answers the cluster question from a table, so `list` runs with no
@@ -22,6 +24,32 @@ func stubPhase(t *testing.T, answers map[string]string) {
 		}
 		return "unreachable", fmt.Errorf("context %q: dial tcp: connection refused", contextName)
 	}
+}
+
+// stubDiscover answers the cluster's namespace scan from a table, so `list`
+// never reads the developer's real kubeconfig from a test.
+func stubDiscover(t *testing.T, refs []kube.EnvRef) {
+	t.Helper()
+	original := discover
+	t.Cleanup(func() { discover = original })
+	discover = func(string) []kube.EnvRef { return refs }
+}
+
+// stubAddress answers the ssh Service lookup from a table: context -> address.
+func stubAddress(t *testing.T, answers map[string]string) {
+	t.Helper()
+	original := sshAddress
+	t.Cleanup(func() { sshAddress = original })
+	sshAddress = func(contextName, _, _ string) (string, error) {
+		return answers[contextName], nil
+	}
+}
+
+// TestMain stubs cluster discovery for every test in the package: the default
+// would read the developer's kubeconfig.
+func TestMain(m *testing.M) {
+	discover = func(string) []kube.EnvRef { return nil }
+	os.Exit(m.Run())
 }
 
 // threeEnvs lays out the state directory `list` reads: two reachable
@@ -58,6 +86,8 @@ func threeEnvs(t *testing.T) {
 	write(t, filepath.Join(half, "port"), "2203")
 
 	t.Setenv("XDG_STATE_HOME", filepath.Dir(stateRoot))
+	stubDiscover(t, nil)
+	stubAddress(t, nil)
 	stubPhase(t, map[string]string{
 		"kind-kiseki-test-cluster": "Running",
 		"dev-k8s":                  "Pending",
@@ -78,11 +108,11 @@ func TestListTable(t *testing.T) {
 	threeEnvs(t)
 
 	want := strings.Join([]string{
-		"NAME                 CONTEXT                   PORT     NAMESPACE            PHASE        URL",
-		strings.Repeat("-", 100),
-		"alpha                kind-kiseki-test-cluster  2200     kiseki-alpha         Running      ",
-		"beta                 dev-k8s                   2201     kiseki-beta          Pending      https://beta.dev-k8s.srv.example.com",
-		"gamma                missing-ctx               2202     kiseki-gamma         unreachable  ",
+		"NAME                 CONTEXT                   PORT     ADDRESS          NAMESPACE            PHASE        URL",
+		strings.Repeat("-", 120),
+		"alpha                kind-kiseki-test-cluster  2200                      kiseki-alpha         Running      ",
+		"beta                 dev-k8s                   2201                      kiseki-beta          Pending      https://beta.dev-k8s.srv.example.com",
+		"gamma                missing-ctx               2202                      kiseki-gamma         unreachable  ",
 		"",
 	}, "\n")
 
@@ -100,9 +130,9 @@ func TestListTable(t *testing.T) {
 func TestListJSON(t *testing.T) {
 	threeEnvs(t)
 
-	want := `[{"name":"alpha","context":"kind-kiseki-test-cluster","port":2200,"namespace":"kiseki-alpha","phase":"Running","url":""},` +
-		`{"name":"beta","context":"dev-k8s","port":2201,"namespace":"kiseki-beta","phase":"Pending","url":"https://beta.dev-k8s.srv.example.com"},` +
-		`{"name":"gamma","context":"missing-ctx","port":2202,"namespace":"kiseki-gamma","phase":"unreachable","url":""}]` + "\n"
+	want := `[{"name":"alpha","context":"kind-kiseki-test-cluster","port":2200,"address":"","namespace":"kiseki-alpha","phase":"Running","url":""},` +
+		`{"name":"beta","context":"dev-k8s","port":2201,"address":"","namespace":"kiseki-beta","phase":"Pending","url":"https://beta.dev-k8s.srv.example.com"},` +
+		`{"name":"gamma","context":"missing-ctx","port":2202,"address":"","namespace":"kiseki-gamma","phase":"unreachable","url":""}]` + "\n"
 
 	var out, errw bytes.Buffer
 	if code := runList([]string{"--json"}, &out, &errw); code != 0 {
@@ -208,5 +238,24 @@ func TestListExplainsUnreachable(t *testing.T) {
 	}
 	if !json.Valid(out.Bytes()) {
 		t.Fatalf("stdout is not valid JSON: %s", out.String())
+	}
+}
+
+// An environment created on another machine has no state here: the cluster's
+// namespace is the record and the Service supplies the address.
+func TestListDiscoversClusterEnvs(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", filepath.Join(t.TempDir(), "nothing"))
+	stubPhase(t, map[string]string{"dev-k8s": "Running"})
+	stubDiscover(t, []kube.EnvRef{{Name: "delta", Context: "dev-k8s"}})
+	stubAddress(t, map[string]string{"dev-k8s": "172.16.48.130"})
+
+	want := `[{"name":"delta","context":"dev-k8s","port":0,"address":"172.16.48.130","namespace":"kiseki-delta","phase":"Running","url":""}]` + "\n"
+
+	var out, errw bytes.Buffer
+	if code := runList([]string{"--json"}, &out, &errw); code != 0 {
+		t.Fatalf("list --json exited %d: %s", code, errw.String())
+	}
+	if out.String() != want {
+		t.Fatalf("json mismatch\n got: %s\nwant: %s", out.String(), want)
 	}
 }

@@ -20,6 +20,7 @@ Usage: kiseki <command> [options]
 Commands:
   create [<name>] [options]   Create a new dev environment
   list [--json]               List all active environments
+  ssh <name> [args]           Connect to an environment (LoadBalancer or port-forward)
   destroy <name> [-f]         Destroy an environment
   example [--output FILE]     Print the sidecar values example, or write it
   proxy <alias>               Proxy SSH traffic (internal)
@@ -72,6 +73,7 @@ main() {
   case "$cmd" in
   create) cmd_create "$@" ;;
   list) cmd_list "$@" ;;
+  ssh) cmd_ssh "$@" ;;
   destroy) cmd_destroy "$@" ;;
   example) cmd_example "$@" ;;
   proxy) cmd_proxy "$@" ;;

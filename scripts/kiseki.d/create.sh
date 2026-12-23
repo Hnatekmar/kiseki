@@ -424,14 +424,41 @@ cmd_create() {
     -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{"\n"}{end}' 2>/dev/null |
     grep -vxE 'kiseki|docker' || true)
 
-  # allocate port
-  local port
-  port="$(find_free_port "$name")"
+  # SSH endpoint: the chart's ssh-only LoadBalancer Service. The cluster's
+  # answer decides the transport — an external address (a MetalLB VIP or a
+  # cloud controller's hostname) means a direct Host block; still <pending>
+  # after the wait (kind, a cluster with no load balancer) keeps the
+  # port-forward path. KISEKI_SSH_LB_WAIT overrides the wait in seconds.
+  local lb_wait="${KISEKI_SSH_LB_WAIT:-15}"
+  [[ "$lb_wait" =~ ^[0-9]+$ ]] || lb_wait=15
+  local ssh_addr="" lb_deadline=$((SECONDS + lb_wait)) lb_out
+  while [[ -z "$ssh_addr" && $SECONDS -lt $lb_deadline ]]; do
+    if ! lb_out="$(kubectl --context "$ctx" -n "$ns" get service "$ns-ssh" \
+      -o jsonpath='{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null)"; then
+      break # no ssh Service (chart before 0.4.7, or no access): port-forward path
+    fi
+    # The status field is cluster-written; keep the values that are a plausible
+    # address (an IP or a hostname) and ignore anything else rather than
+    # writing it into the Host block.
+    if [[ "$lb_out" =~ ^[A-Za-z0-9.:-]+$ ]]; then
+      ssh_addr="$lb_out"
+    fi
+    [[ -n "$ssh_addr" ]] || sleep 1
+  done
 
-  # save state
+  # save state — `address` for a LoadBalancer env (no local port), `port` for
+  # the port-forward fallback
   mkdir -p "$dir"
-  echo "$port" >"$dir/port"
   echo "$ctx" >"$dir/context"
+  local port=""
+  if [[ -n "$ssh_addr" ]]; then
+    echo "$ssh_addr" >"$dir/address"
+    rm -f "$dir/port"
+  else
+    port="$(find_free_port "$name")"
+    echo "$port" >"$dir/port"
+    rm -f "$dir/address"
+  fi
   # Remember which kubeconfig the context came from, so the proxy helper can
   # reach it without the caller's environment.
   if [[ -n "${KUBECONFIG:-}" ]]; then
@@ -452,7 +479,12 @@ cmd_create() {
     printf '# >>> kiseki %s >>>\n' "$name"
     printf 'Host kiseki-%s\n' "$name"
     printf '    User root\n'
-    printf '    ProxyCommand %s proxy %%h\n' "$abs_script"
+    if [[ -n "$ssh_addr" ]]; then
+      printf '    HostName %s\n' "$ssh_addr"
+      printf '    HostKeyAlias kiseki-%s\n' "$name"
+    else
+      printf '    ProxyCommand %s proxy %%h\n' "$abs_script"
+    fi
     printf '    StrictHostKeyChecking no\n'
     printf '    UserKnownHostsFile /dev/null\n'
     printf '    GlobalKnownHostsFile /dev/null\n'
@@ -491,12 +523,13 @@ cmd_create() {
       [[ -z "$json_containers" ]] || json_containers+=","
       json_containers+="$(json_str "$c")"
     done
-    printf '{"name":%s,"namespace":%s,"context":%s,"ssh_alias":%s,"ssh_port":%s,"url":%s,"containers":[%s],"docker":%s,"ptrace":%s}\n' \
+    printf '{"name":%s,"namespace":%s,"context":%s,"ssh_alias":%s,"ssh_port":%s,"address":%s,"url":%s,"containers":[%s],"docker":%s,"ptrace":%s}\n' \
       "$(json_str "$name")" \
       "$(json_str "$ns")" \
       "$(json_str "$ctx")" \
       "$(json_str "kiseki-$name")" \
-      "$port" \
+      "${port:-0}" \
+      "$(json_str "$ssh_addr")" \
       "$(json_str "$url")" \
       "$json_containers" \
       "$([[ "$docker" -eq 1 ]] && echo true || echo false)" \
@@ -509,7 +542,11 @@ cmd_create() {
   log "  SSH alias:   kiseki-$name"
   log "  Namespace:   $ns"
   log "  Context:     $ctx"
-  log "  Port:        $port"
+  if [[ -n "$ssh_addr" ]]; then
+    log "  Endpoint:    $ssh_addr (LoadBalancer)"
+  else
+    log "  Port:        $port (port-forward)"
+  fi
   if [[ ${#sidecar_names[@]} -gt 0 ]]; then
     log "  Sidecars:    ${sidecar_names[*]}"
   fi

@@ -15,8 +15,12 @@ package kube
 import (
 	"context"
 	"path/filepath"
+	"regexp"
+	"sort"
+	"sync"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
@@ -52,6 +56,98 @@ func Phase(contextName, ns, kubeconfig string) (string, error) {
 
 	pods, err := GetPods(ctx, contextName, ns, "app.kubernetes.io/instance="+ns, kubeconfig)
 	return phaseWord(pods, err), err
+}
+
+// SSHAddress is the external address (IP, else hostname) of the environment's
+// ssh LoadBalancer Service, the `<ns>-ssh` Service the chart renders. It is
+// empty when the cluster gives the Service no address — it stays <pending> on
+// a cluster with no load balancer (kind) — and when the chart predates the
+// Service; a missing Service is not an error.
+func SSHAddress(contextName, ns, kubeconfig string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
+	defer cancel()
+
+	cs, err := client(contextName, kubeconfig)
+	if err != nil {
+		return "", err
+	}
+	svc, err := cs.CoreV1().Services(ns).Get(ctx, ns+"-ssh", metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if len(svc.Status.LoadBalancer.Ingress) == 0 {
+		return "", nil
+	}
+	if ip := svc.Status.LoadBalancer.Ingress[0].IP; ip != "" {
+		return ip, nil
+	}
+	return svc.Status.LoadBalancer.Ingress[0].Hostname, nil
+}
+
+// discoverName is the naming rule create enforces (internal/state's envName)
+// applied to a namespace: `kiseki-` plus a valid environment name, so a
+// stray namespace like `kiseki-` or `kiseki-Foo` is not reported as one.
+var discoverName = regexp.MustCompile(`^kiseki-([a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?)$`)
+
+// EnvRef names an environment found in the cluster rather than in local state.
+type EnvRef struct {
+	Name    string
+	Context string
+}
+
+// Discover lists environments across every context of the kubeconfig: a
+// namespace named kiseki-<name> is the record. This is how a machine with only
+// the CLI and a kubeconfig sees environments it never created. Contexts are
+// asked concurrently so a dead one costs one timeout, not one per row; a
+// context that cannot be read contributes nothing.
+func Discover(kubeconfig string) []EnvRef {
+	rules := loadingRules(kubeconfig)
+	raw, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, &clientcmd.ConfigOverrides{}).RawConfig()
+	if err != nil {
+		return nil
+	}
+
+	var (
+		mu  sync.Mutex
+		wg  sync.WaitGroup
+		out []EnvRef
+	)
+	for ctxName := range raw.Contexts {
+		wg.Add(1)
+		go func(ctxName string) {
+			defer wg.Done()
+			cs, err := client(ctxName, kubeconfig)
+			if err != nil {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), Timeout)
+			defer cancel()
+			list, err := cs.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
+			if err != nil {
+				return
+			}
+			var refs []EnvRef
+			for _, n := range list.Items {
+				if m := discoverName.FindStringSubmatch(n.Name); m != nil {
+					refs = append(refs, EnvRef{Name: m[1], Context: ctxName})
+				}
+			}
+			mu.Lock()
+			out = append(out, refs...)
+			mu.Unlock()
+		}(ctxName)
+	}
+	wg.Wait()
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].Context < out[j].Context
+	})
+	return out
 }
 
 // listPods takes a client, not a kubeconfig, so tests can pass client-go's fake
