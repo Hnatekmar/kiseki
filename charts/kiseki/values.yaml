@@ -67,6 +67,23 @@ gpu:
 
 ssh:
   authorizedKey: ""
+  # The SSH endpoint is a LoadBalancer Service of its own (`<release>-ssh`,
+  # port 22 only). Where the cluster has a load balancer — MetalLB on the
+  # homelab dev cluster, a cloud controller elsewhere — the Service gets an
+  # external address and the CLI connects straight to it. Where it has none
+  # (kind, a bare cluster) the Service stays <pending> and the CLI falls back
+  # to its port-forward path. Port 22 only, never the ingress http port, so
+  # publishing an app with --address does not put it on the load balancer.
+  lb:
+    enabled: true
+    # loadBalancerSourceRanges. The defaults are the homelab VLANs (srv, mgmt,
+    # iot); a cluster without that topology sets `sourceRanges: null`.
+    sourceRanges:
+      - 172.16.32.0/19
+      - 172.16.0.0/20
+      - 172.16.64.0/20
+    # Extra annotations for the Service (e.g. a MetalLB address-pool name).
+    annotations: {}
 
 # Extra environment variables for the kiseki container, rendered verbatim under
 # `env:`. Each entry is a normal EnvVar, so both forms work:
