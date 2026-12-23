@@ -112,6 +112,15 @@ reads the Service's address for the ones it did not create, and `kiseki ssh
 one, a port-forward bridge otherwise. `ssh kiseki-<name>` keeps working wherever
 `create` wrote the Host block.
 
+For tools that shell out to `ssh kiseki-<name>` — herdr-core (`hc machine add`),
+VS Code Remote-SSH, `scp`, `sftp` — `kiseki ssh-config [--write]` prints (or
+installs as the managed file `~/.ssh/config.d/kiseki`, making sure
+`~/.ssh/config` includes it) a `Host kiseki-<name>` block per known
+environment: `HostName`/`HostKeyAlias` for a LoadBalancer env, a
+`ProxyCommand <kiseki> proxy` otherwise (the proxy resolves the context and
+tunnel itself on a machine that has no state for the env). The file is
+regenerated wholesale, so environments that no longer exist drop out.
+
 ## Docker
 
 `--docker` adds a privileged `docker:dind` sidecar and points the dev container

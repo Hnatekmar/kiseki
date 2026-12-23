@@ -44,3 +44,9 @@ Consequences:
   ingress http port as the ingress backend); a global ConfigMap registry (a
   denormalised copy of Service status, needing a reconciler to stay honest);
   DNS names per environment (shadowed by the wildcard regexp).
+- Tools that ride plain `ssh kiseki-<name>` (herdr-core's `hc machine add`,
+  VS Code Remote-SSH, `scp`) need config, not a CLI subcommand: `kiseki
+  ssh-config --write` regenerates `~/.ssh/config.d/kiseki` from the same
+  discovery (`HostName`/`HostKeyAlias` for an address, a stateless
+  `ProxyCommand … proxy` otherwise) and ensures the `Include` line; `kiseki ssh`
+  itself still needs no ssh config.
