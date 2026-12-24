@@ -88,6 +88,41 @@ else
   rm -f "$search_profile"
 fi
 
+# Per-env secrets (secret mounted at /etc/kiseki-env when secrets.eso.enabled):
+# sshd drops the container environment the same way, so a key from the Secret
+# has to reach sessions through the shell startup files. Every key becomes an
+# export in /etc/profile.d, ~/.zshenv (non-interactive zsh, what tooling
+# spawns) and ~/.bashrc; names that would break the shell (PATH, HOME, …) or
+# are not shell identifiers are skipped. A rotated key replaces its old line on
+# the next pod start.
+env_profile=/etc/profile.d/20-kiseki-env.sh
+: >"$env_profile"
+if [ -d /etc/kiseki-env ]; then
+  for f in /etc/kiseki-env/*; do
+    [ -f "$f" ] || continue
+    key="${f##*/}"
+    case "$key" in
+      .*|PATH|HOME|SHELL|TERM|USER|LOGNAME|PWD|IFS) continue ;;
+    esac
+    case "$key" in
+      *[!A-Za-z0-9_]*|[0-9]*) continue ;;
+    esac
+    value="$(cat "$f")"
+    [ -n "$value" ] || continue
+    printf 'export %s=%q\n' "$key" "$value" >>"$env_profile"
+    for rc in /root/.zshenv /root/.bashrc; do
+      touch "$rc"
+      sed -i "/^export $key=/d" "$rc"
+      printf 'export %s=%q\n' "$key" "$value" >>"$rc"
+    done
+  done
+fi
+if [ -s "$env_profile" ]; then
+  chmod 600 "$env_profile"
+else
+  rm -f "$env_profile"
+fi
+
 # Wait for the sidecar ports the chart declared. A dev container that connects
 # to redis or postgres at startup would otherwise race them, and the failure
 # surfaces as the app crashing rather than as a missing dependency.
