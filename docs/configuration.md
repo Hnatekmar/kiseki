@@ -119,7 +119,12 @@ installs as the managed file `~/.ssh/config.d/kiseki`, making sure
 environment: `HostName`/`HostKeyAlias` for a LoadBalancer env, a
 `ProxyCommand <kiseki> proxy` otherwise (the proxy resolves the context and
 tunnel itself on a machine that has no state for the env). The file is
-regenerated wholesale, so environments that no longer exist drop out.
+regenerated wholesale, so environments that no longer exist drop out. With
+`--write`, when herdr-core's `hc` is on `PATH`, every environment missing from
+`hc machine ls` is added too (`hc machine add kiseki-<name> --name <name>
+--install`), so the flow is: create the env anywhere, run `kiseki ssh-config
+--write` on the machine with herdr, connect. Machines herdr already has are
+left alone; `KISEKI_NO_HERDR=1` turns the herdr step off.
 
 When the CLI runs where herdr-core is installed (`hc` on `PATH`), the two
 commands keep herdr in step on their own: `kiseki create` adds the machine

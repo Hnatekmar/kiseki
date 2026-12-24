@@ -53,6 +53,25 @@ herdr_machine_add() {
   fi
 }
 
+# Add every environment to herdr-core that is missing from its machine list.
+# This is the ssh-config --write flow: create an env from anywhere, run
+# `kiseki ssh-config --write` on the machine with herdr, connect. Machines herdr
+# already has are left alone (renamed or hand-added ones included).
+# KISEKI_NO_HERDR=1 or no hc on PATH: nothing happens.
+herdr_machine_sync() {
+  [[ "${KISEKI_NO_HERDR:-0}" == "1" ]] && return 0
+  command -v hc >/dev/null 2>&1 || return 0
+  local names="$1" existing name
+  existing=" $(hc machine ls --json 2>/dev/null | grep -oE '"name"[[:space:]]*:[[:space:]]*"[^"]*"' | sed -E 's/.*"([^"]*)"$/\1/' | tr '\n' ' ' || true) "
+  for name in $names; do
+    case "$existing" in
+    *" $name "*) ;;
+    *) herdr_machine_add "$name" ;;
+    esac
+  done
+  return 0
+}
+
 herdr_machine_rm() {
   [[ "${KISEKI_NO_HERDR:-0}" == "1" ]] && return 0
   command -v hc >/dev/null 2>&1 || return 0

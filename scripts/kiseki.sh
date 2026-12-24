@@ -133,7 +133,9 @@ EOF
 Usage: kiseki ssh-config [--write]
 
 Print Host kiseki-<name> blocks for tools that ride on ssh (herdr-core, scp,
-sftp, VS Code Remote-SSH). --write installs them in ~/.ssh/config.d/kiseki.
+sftp, VS Code Remote-SSH). --write installs them in ~/.ssh/config.d/kiseki and,
+when herdr-core's hc is on PATH, adds every environment missing from herdr
+(hc machine add ... --install). KISEKI_NO_HERDR=1 turns that off.
 EOF
     ;;
   destroy)

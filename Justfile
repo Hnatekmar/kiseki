@@ -120,6 +120,7 @@ lint: syntax
     grep -q 'hc machine add' scripts/kiseki.d/lib.sh
     grep -q 'herdr_machine_add "\$name"' scripts/kiseki.d/create.sh
     grep -q 'herdr_machine_rm "\$name"' scripts/kiseki.d/manage.sh
+    grep -q 'herdr_machine_sync "\$names"' scripts/kiseki.d/manage.sh
     # dind binds the pod loopback only — never the wildcard address
     helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q -- '--host=tcp://127.0.0.1:2375'
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set docker.enabled=true | grep -q '0.0.0.0:2375'
