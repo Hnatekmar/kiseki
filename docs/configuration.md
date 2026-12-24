@@ -133,6 +133,30 @@ hc machine add kiseki-<name> --name <machine> --install
 Without `--install` the machine connects but its terminals report *hc is not
 installed on kiseki-<name>*.
 
+## Per-env secrets (External Secrets Operator)
+
+The chart can pull one OpenBao KV path into the environment as environment
+variables. The cluster needs ESO and a ClusterSecretStore for the on-prem
+`kiseki` mount (`deploy/exa-credentials.yaml` installs `kiseki-dev`; the role it
+uses may read `kiseki/data/exa` and `kiseki/data/envs/*`). Write the values,
+then create the environment with the switch on:
+
+```sh
+bao kv put kiseki/envs/<name> HINDSIGHT_API_URL=http://... HINDSIGHT_API_KEY=...
+kiseki create <name> --set secrets.eso.enabled=true     # or -f a values file
+```
+
+The chart renders an ExternalSecret `<release>-env` that syncs every key of
+`envs/<name>` (override with `secrets.eso.key=`) into the Secret
+`<release>-env`; the dev container consumes it with `envFrom`, and the pod
+mounts it non-optionally, so it waits Pending until the first sync lands
+instead of starting the environment without its secrets. An explicit `extraEnv`
+entry of the same name wins over the synced key. Values change only on the next
+pod start; the ExternalSecret refreshes the Secret hourly
+(`secrets.eso.refreshInterval`). Without the switch no ExternalSecret is
+rendered, so kind and clusters without ESO need no CRDs; another cluster points
+`secrets.eso.store` at its own ClusterSecretStore.
+
 ## Docker
 
 `--docker` adds a privileged `docker:dind` sidecar and points the dev container

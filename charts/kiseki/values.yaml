@@ -106,6 +106,32 @@ extraEnv:
         key: EXA_API_KEY
         optional: true
 
+# Per-environment secrets via the External Secrets Operator (ESO).
+#
+# With `enabled: true` on a cluster that runs ESO and has a ClusterSecretStore
+# reading the on-prem OpenBao KV mount `kiseki` (deploy/exa-credentials.yaml
+# installs `kiseki-dev`), the chart renders an ExternalSecret that syncs every
+# key of the environment's path into the Secret `<release>-env`. The dev
+# container consumes that Secret through `envFrom`, and the pod mounts it
+# non-optionally, so it stays Pending until the first sync lands instead of
+# starting the environment without its secrets.
+#
+# Contract: write the values first, then create the environment with the
+# switch on:
+#   bao kv put kiseki/envs/<name> HINDSIGHT_API_URL=... HINDSIGHT_API_KEY=...
+#   kiseki create <name> --set secrets.eso.enabled=true     # or -f values.yaml
+# Values change only on the next pod start (envFrom); the ExternalSecret
+# refreshes the Secret hourly.
+secrets:
+  eso:
+    enabled: false
+    # ClusterSecretStore that reads the `kiseki` KV mount.
+    store: kiseki-dev
+    # KV key inside the store's mount. Empty: envs/<name>, the release name
+    # without the kiseki- prefix.
+    key: ""
+    refreshInterval: 1h
+
 fullnameOverride: ""
 
 storage:

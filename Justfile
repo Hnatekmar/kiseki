@@ -119,6 +119,17 @@ lint: syntax
     helm template test charts/kiseki --set ssh.authorizedKey=test --set ptrace.enabled=true | grep -q 'add: \["SYS_PTRACE"\]'
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set-json 'extraContainers=[{"name":"docker","image":"x"}]' >/dev/null 2>&1
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set-json 'extraContainers=[{"name":"redis"}]' >/dev/null 2>&1
+    # per-env secrets: an ESO ExternalSecret only on the opt-in, keyed
+    # envs/<name> relative to the store mount, with the pod gated on the Secret
+    ! helm template test charts/kiseki --set ssh.authorizedKey=test | grep -q 'kind: ExternalSecret'
+    helm template test charts/kiseki --set ssh.authorizedKey=test --set secrets.eso.enabled=true | grep -q 'kind: ExternalSecret'
+    helm template test charts/kiseki --set ssh.authorizedKey=test --set secrets.eso.enabled=true | grep -q 'key: "envs/test"'
+    helm template test charts/kiseki --set ssh.authorizedKey=test --set secrets.eso.enabled=true --set secrets.eso.key=envs/other | grep -q 'key: "envs/other"'
+    helm template test charts/kiseki --set ssh.authorizedKey=test --set secrets.eso.enabled=true | grep -q 'envFrom:'
+    helm template test charts/kiseki --set ssh.authorizedKey=test --set secrets.eso.enabled=true | grep -q 'secretName: test-env'
+    ! helm template test charts/kiseki --set ssh.authorizedKey=test --set secrets.eso.enabled=true | grep -q 'optional: false'
+    ! helm template test charts/kiseki --set ssh.authorizedKey=test --set secrets.eso.enabled=true --set secrets.eso.store= >/dev/null 2>&1
+    ! helm template test charts/kiseki --set ssh.authorizedKey=test --set secrets.eso.enabled=true --set-json 'extraVolumes=[{"name":"env-secrets","emptyDir":{}}]' >/dev/null 2>&1
     # volumes, init containers, and the sidecar wait list
     helm template test charts/kiseki --set ssh.authorizedKey=test -f examples/extraSVC.yaml | grep -q 'KISEKI_WAIT_PORTS'
     helm template test charts/kiseki --set ssh.authorizedKey=test -f examples/extraSVC.yaml | grep -q 'initContainers:'
