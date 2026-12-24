@@ -16,15 +16,15 @@ build:
     go build -o build/kiseki ./cmd/kiseki
 
 # Build and push the kiseki base image. Bakes the provisioning prerequisites
-# (sshd, zsh, git, curl, tar, findutils, python3, gcc, make, socat, docker-cli,
-# procps-ng, hostname, iproute, which, lsof, diffutils, patch)
+# (sshd, zsh, git, curl, tar, findutils, python3, gcc, make, socat, nodejs,
+# docker-cli, procps-ng, hostname, iproute, which, lsof, diffutils, patch)
 # into the image so a pod start does not fetch them from Fedora mirrors.
 # Packages under hnatekmar/kiseki are anonymously pullable; no pull secret.
 fedora := "45"
 # Immutable tag: bump the revision here (and in charts/kiseki/values.yaml) on
 # every rebuild. pullPolicy is IfNotPresent, so a reused tag leaves nodes running
 # whatever layers they cached first.
-image_rev := "6"
+image_rev := "7"
 # just does not interpolate inside assignments: concatenate explicitly.
 image_tag := "fedora" + fedora + "-" + image_rev
 registry := "forgejo.srv.hnatekmar.dev/hnatekmar/kiseki/base"
