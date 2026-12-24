@@ -55,6 +55,9 @@ env_client_key_fetch() {
     -o go-template='{{index .data "id_ed25519" | base64decode}}' 2>/dev/null || true)"
   [[ -n "$pem" ]] || return 1
   mkdir -p "$dir"
+  # Keep the state dir complete for the commands that read it (ssh, list,
+  # destroy); a key-only dir from an older fetch is repaired on the next fetch.
+  printf '%s\n' "$ctx" >"$dir/context"
   # The trailing newline matters: ssh rejects an OpenSSH private key without
   # it ("Load key ...: invalid format"), and command substitution strips it.
   (umask 077; printf '%s\n' "$pem" >"$file.tmp") || return 1

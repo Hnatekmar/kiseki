@@ -355,10 +355,24 @@ cmd_destroy() {
   local ns="kiseki-$name"
   local ctx=""
 
-  if [[ -d "$dir" ]]; then
-    ctx="$(cat "$dir/context")"
+  # A state dir may hold only a cached SSH key (`ssh-config` fetched it for an
+  # env created elsewhere), so the context file is not guaranteed. Fall back to
+  # scanning contexts for the namespace, then to the current context.
+  if [[ -f "$dir/context" ]]; then
+    ctx="$(cat "$dir/context" 2>/dev/null || true)"
     apply_env_kubeconfig "$dir"
-  else
+  fi
+  if [[ -z "$ctx" ]]; then
+    local c
+    while IFS= read -r c; do
+      [[ -n "$c" ]] || continue
+      if kubectl --context "$c" get namespace "$ns" >/dev/null 2>&1; then
+        ctx="$c"
+        break
+      fi
+    done < <(kubectl config get-contexts -o name 2>/dev/null || true)
+  fi
+  if [[ -z "$ctx" ]]; then
     ctx="$(kubectl config current-context 2>/dev/null || true)"
   fi
   if [[ -z "$ctx" ]]; then
