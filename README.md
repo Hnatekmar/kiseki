@@ -79,6 +79,13 @@ ssh kiseki-my-dev-env
 
 You are now in a Fedora 45 pod as root with your dotfiles loaded.
 
+Every command answers `--help` (`kiseki create --help`), and zsh users can load
+completion for commands, flags and environment names:
+
+```zsh
+eval "$(kiseki completion zsh)"     # after compinit, e.g. at the end of ~/.zshrc
+```
+
 ### Step 4: Clean up when done
 
 ```bash

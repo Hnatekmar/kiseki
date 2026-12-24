@@ -109,6 +109,13 @@ lint: syntax
     @./scripts/kiseki.sh ssh 2>&1 | grep -q 'Usage: kiseki ssh'
     @./scripts/kiseki.sh ssh-config --nope 2>&1 | grep -q 'Unknown flag: --nope'
     @./scripts/kiseki.sh ssh-config extra 2>&1 | grep -q 'Unexpected argument: extra'
+    # help topics and zsh completion
+    ./scripts/kiseki.sh create --help 2>&1 | grep -q '^Usage: kiseki create'
+    ./scripts/kiseki.sh help create 2>&1 | grep -q -- '--persistence-size'
+    ./scripts/kiseki.sh list -h 2>&1 | grep -q '^Usage: kiseki list'
+    ./scripts/kiseki.sh destroy --help 2>&1 | grep -q '^Usage: kiseki destroy'
+    ./scripts/kiseki.sh completion zsh 2>&1 | head -n 1 | grep -q '^#compdef kiseki'
+    ./scripts/kiseki.sh completion bash 2>&1 | grep -q 'Usage: kiseki completion zsh'
     # herdr-core integration: create/destroy drive hc when it is on PATH
     grep -q 'hc machine add' scripts/kiseki.d/lib.sh
     grep -q 'herdr_machine_add "\$name"' scripts/kiseki.d/create.sh

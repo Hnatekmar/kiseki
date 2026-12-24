@@ -1,0 +1,99 @@
+#compdef kiseki
+# zsh completion for kiseki.
+#
+# Load it after compinit:
+#   eval "$(kiseki completion zsh)"
+# or save it as _kiseki in a directory on $fpath and run compinit again.
+
+_kiseki_envs() {
+  local -a envs
+  envs=(${XDG_STATE_HOME:-$HOME/.local/state}/kiseki/*(N:t))
+  (( ${#envs} )) && _describe -t environments 'environment' envs
+}
+
+_kiseki_create() {
+  _arguments -S \
+    '(-h --help)'{-h,--help}'[show help]' \
+    '--cpu[CPU cores]:cores:' \
+    '--memory[Memory, e.g. 8Gi]:size:' \
+    '--gpu[NVIDIA GPUs to request]:count:' \
+    '--ssh-key[SSH public key path]:public key:_files' \
+    '--context[Kubernetes context]:context:' \
+    '--address[Ingress host; requires --port]:host:' \
+    '--port[Container port behind --address]:port:' \
+    '*--container[Sidecar name=IMAGE[,port=N][,env=K=V]]:spec:' \
+    '--docker[Add a docker:dind sidecar]' \
+    '--ptrace[Grant CAP_SYS_PTRACE]' \
+    '--persistence[Persist /root on a PVC]' \
+    '--persistence-size[PVC size; implies --persistence]:size:' \
+    '--storage-class[StorageClass for the PVC; implies --persistence]:class:' \
+    '*--set[Helm value override KEY=VALUE]:key=value:' \
+    '*{-f,--values}[Helm values file]:file:_files' \
+    '--json[JSON document on stdout, progress on stderr]' \
+    '--no-check[Skip SSH connectivity check]' \
+    '1:environment name:'
+}
+
+_kiseki() {
+  local -a commands
+  commands=(
+    'create:Create a new dev environment'
+    'list:List active environments'
+    'ssh:Connect to an environment'
+    'ssh-config:SSH config for ssh-riding tools'
+    'destroy:Destroy an environment'
+    'example:Sidecar values example'
+    'completion:Print the zsh completion script'
+    'proxy:Proxy SSH traffic (internal)'
+    'help:Show help'
+  )
+
+  _arguments -C \
+    '(-h --help)'{-h,--help}'[show help]' \
+    '1:command:->command' \
+    '*::arg:->args'
+
+  case "$state" in
+  command)
+    _describe -t commands 'kiseki command' commands
+    ;;
+  args)
+    case "$words[1]" in
+    create)
+      _kiseki_create
+      ;;
+    list)
+      _arguments -S '--json[JSON output]' '(-h --help)'{-h,--help}'[show help]'
+      ;;
+    ssh)
+      _arguments -S '(-h --help)'{-h,--help}'[show help]' \
+        '1:environment:_kiseki_envs' '*:ssh arguments:'
+      ;;
+    ssh-config)
+      _arguments -S '--write[Install into ~/.ssh/config.d/kiseki]' \
+        '(-h --help)'{-h,--help}'[show help]'
+      ;;
+    destroy)
+      _arguments -S '(-f)'{-f}'[Force, no confirmation]' \
+        '(-h --help)'{-h,--help}'[show help]' '1:environment:_kiseki_envs'
+      ;;
+    example)
+      _arguments -S '(-o --output)'{-o,--output}'[Write to a file]:file:_files' \
+        '(-h --help)'{-h,--help}'[show help]'
+      ;;
+    completion)
+      _values 'shell' zsh
+      ;;
+    help)
+      _describe -t commands 'kiseki command' commands
+      ;;
+    esac
+    ;;
+  esac
+}
+
+if [[ "$funcstack[1]" == "_kiseki" ]]; then
+  _kiseki "$@"
+else
+  compdef _kiseki kiseki
+fi
