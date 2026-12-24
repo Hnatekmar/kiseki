@@ -17,7 +17,7 @@ _kiseki_create() {
     '--cpu[CPU cores]:cores:' \
     '--memory[Memory, e.g. 8Gi]:size:' \
     '--gpu[NVIDIA GPUs to request]:count:' \
-    '*--ssh-key[SSH public key path; repeatable]:public key:_files' \
+    '*--ssh-key[Extra trusted public key; repeatable]:public key:_files' \
     '--context[Kubernetes context]:context:' \
     '--address[Ingress host; requires --port]:host:' \
     '--port[Container port behind --address]:port:' \

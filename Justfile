@@ -117,6 +117,8 @@ lint: syntax
     ./scripts/kiseki.sh completion zsh 2>&1 | head -n 1 | grep -q '^#compdef kiseki'
     ./scripts/kiseki.sh completion bash 2>&1 | grep -q 'Usage: kiseki completion zsh'
     ./scripts/kiseki.sh create --help 2>&1 | grep -q -- '--ssh-key PATH.*repeat'
+    grep -q 'env_client_key_fetch' scripts/kiseki.d/manage.sh
+    grep -q 'client-key' scripts/kiseki.d/create.sh
     # herdr-core integration: create/destroy drive hc when it is on PATH
     grep -q 'hc machine add' scripts/kiseki.d/lib.sh
     grep -q 'herdr_machine_add "\$name"' scripts/kiseki.d/create.sh

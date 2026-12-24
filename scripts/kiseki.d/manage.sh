@@ -209,6 +209,8 @@ cmd_ssh_config() {
     [[ -n "$name" ]] || continue
     n=$((n + 1))
     names+=" $name"
+    local client_key=""
+    client_key="$(env_client_key_fetch "$ctx" "kiseki-$name" "$name" 2>/dev/null || true)"
     out+=$'\n'
     out+="# >>> kiseki $name >>>"$'\n'
     out+="Host kiseki-$name"$'\n'
@@ -218,6 +220,10 @@ cmd_ssh_config() {
       out+="    HostKeyAlias kiseki-$name"$'\n'
     else
       out+="    ProxyCommand $self proxy kiseki-$name"$'\n'
+    fi
+    if [[ -n "$client_key" ]]; then
+      out+="    IdentityFile $client_key"$'\n'
+      out+="    IdentitiesOnly yes"$'\n'
     fi
     out+="    StrictHostKeyChecking no"$'\n'
     out+="    UserKnownHostsFile /dev/null"$'\n'
@@ -297,6 +303,11 @@ cmd_ssh() {
     -o LogLevel=ERROR
     -l root
   )
+  local client_key
+  if client_key="$(env_client_key_fetch "$ctx" "$ns" "$name" 2>/dev/null)"; then
+    opts+=(-i "$client_key" -o IdentitiesOnly=yes)
+  fi
+
   local addr
   addr="$(env_ssh_address "$ctx" "$ns")"
   if [[ -n "$addr" ]]; then
