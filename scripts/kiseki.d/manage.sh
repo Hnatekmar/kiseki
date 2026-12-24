@@ -403,5 +403,7 @@ cmd_destroy() {
     rm -rf "$dir"
   fi
 
+  herdr_machine_rm "$name"
+
   echo "Environment '$name' destroyed."
 }

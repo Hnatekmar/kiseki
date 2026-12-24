@@ -517,6 +517,8 @@ cmd_create() {
     fi
   fi
 
+  herdr_machine_add "$name"
+
   if [[ "$JSON_MODE" -eq 1 ]]; then
     local json_containers="" c
     for c in "${sidecar_names[@]}"; do

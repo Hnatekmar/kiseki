@@ -36,6 +36,31 @@ run_quiet() {
   fi
 }
 
+# herdr-core (hc) integration. When the CLI runs on a machine where herdr-core
+# is installed (hc on PATH), creating an environment also registers it as a
+# herdr machine (--install copies hc into the environment so its terminals
+# work) and destroying it forgets the machine again. Best effort: herdr state is
+# not ours to fail a kiseki operation over, so a missing or failing hc only
+# prints a note. KISEKI_NO_HERDR=1 turns the integration off.
+herdr_machine_add() {
+  [[ "${KISEKI_NO_HERDR:-0}" == "1" ]] && return 0
+  command -v hc >/dev/null 2>&1 || return 0
+  local out
+  if out="$(hc machine add "kiseki-$1" --name "$1" --install 2>&1)"; then
+    log "  herdr-core:   machine '$1' added"
+  else
+    log "  herdr-core:   hc machine add '$1' failed (ignored: $(printf '%s' "$out" | tail -n 1))"
+  fi
+}
+
+herdr_machine_rm() {
+  [[ "${KISEKI_NO_HERDR:-0}" == "1" ]] && return 0
+  command -v hc >/dev/null 2>&1 || return 0
+  # A name herdr does not know (never added here, or added under another name)
+  # is not an error.
+  hc machine rm "$1" >/dev/null 2>&1 || true
+}
+
 # Quote a string for a YAML double-quoted scalar.
 yaml_str() {
   local s="$1"

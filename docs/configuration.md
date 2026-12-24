@@ -121,17 +121,19 @@ environment: `HostName`/`HostKeyAlias` for a LoadBalancer env, a
 tunnel itself on a machine that has no state for the env). The file is
 regenerated wholesale, so environments that no longer exist drop out.
 
-herdr-core keeps the machine on its side, so a `kiseki destroy` + `create` cycle
-needs one manual step: the new pod is missing the `hc` that the earlier
-`--install` copied into `/root`. Re-add the machine after a recreate:
+When the CLI runs where herdr-core is installed (`hc` on `PATH`), the two
+commands keep herdr in step on their own: `kiseki create` adds the machine
+(`hc machine add kiseki-<name> --name <name> --install`, the flag copies `hc`
+into the environment — without it its terminals report *hc is not installed on
+kiseki-<name>*), and `kiseki destroy` forgets it (`hc machine rm <name>`). It is
+best effort: a failing `hc` only prints a note and never fails the env
+operation, and `KISEKI_NO_HERDR=1` turns it off. From a machine without `hc` —
+or for a machine herdr knows under another name — do it by hand:
 
 ```sh
-hc machine rm <machine>
-hc machine add kiseki-<name> --name <machine> --install
+hc machine rm <name>
+hc machine add kiseki-<name> --name <name> --install
 ```
-
-Without `--install` the machine connects but its terminals report *hc is not
-installed on kiseki-<name>*.
 
 ## Per-env secrets (External Secrets Operator)
 
