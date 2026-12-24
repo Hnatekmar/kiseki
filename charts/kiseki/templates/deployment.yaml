@@ -49,6 +49,7 @@ spec:
 {{- end }}
 {{- $docker := .Values.docker | default dict }}
 {{- $ptrace := .Values.ptrace | default dict }}
+{{- $eso := (.Values.secrets | default dict).eso | default dict }}
 {{- range .Values.extraContainers }}
 {{- if has .name (list "kiseki" "docker") }}
 {{- fail (printf "extraContainers: name %q is reserved" .name) }}
@@ -57,7 +58,7 @@ spec:
 {{- fail (printf "extraContainers: %q needs an image" (.name | default "<unnamed>")) }}
 {{- end }}
 {{- end }}
-{{- $reservedVolumes := list "provision" "ssh-key" "docker-data" "data" "dots-cache" }}
+{{- $reservedVolumes := list "provision" "ssh-key" "docker-data" "data" "dots-cache" "env-secrets" }}
 {{- $volumeNames := list }}
 {{- range .Values.extraVolumes }}
 {{- if has .name $reservedVolumes }}
@@ -159,6 +160,14 @@ spec:
           env:
             {{- toYaml . | nindent 12 }}
 {{- end }}
+{{- if $eso.enabled }}
+          # Every key of the synced Secret <release>-env is an environment
+          # variable; an explicit `env` entry above wins on conflict.
+          envFrom:
+            - secretRef:
+                name: {{ include "kiseki.fullname" . }}-env
+                optional: true
+{{- end }}
           {{- $resources := .Values.resources }}
           {{- if $gpu.enabled }}
           {{- $resources = deepCopy ($resources | default dict) }}
@@ -192,6 +201,13 @@ spec:
             # racing. A read-only export only degrades it to per-pod downloads.
             - name: dots-cache
               mountPath: {{ $dotsCache.mountPath | quote }}
+{{- end }}
+{{- if $eso.enabled }}
+            # Read-only mount: the kubelet gates container start on the Secret
+            # existing (the values are consumed through envFrom).
+            - name: env-secrets
+              mountPath: /etc/kiseki-env
+              readOnly: true
 {{- end }}
 {{- with .Values.extraVolumeMounts }}
 {{- toYaml . | nindent 12 }}
@@ -232,6 +248,14 @@ spec:
           secret:
             secretName: {{ include "kiseki.fullname" . }}-ssh-key
             defaultMode: 0600
+{{- if $eso.enabled }}
+        # Non-optional on purpose: the pod stays Pending until ESO has created
+        # the Secret, so the container starts with envFrom already populated.
+        - name: env-secrets
+          secret:
+            secretName: {{ include "kiseki.fullname" . }}-env
+            defaultMode: 0400
+{{- end }}
 {{- if .Values.storage.enabled }}
         - name: data
           persistentVolumeClaim:
