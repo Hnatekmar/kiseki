@@ -37,7 +37,7 @@ Create options:
   --cpu N             CPU cores (default: prompt then 4)
   --memory SIZE       Memory (default: prompt then 8Gi)
   --gpu N             Request N NVIDIA GPUs (default: 0)
-  --ssh-key PATH      SSH public key path
+  --ssh-key PATH      SSH public key path; repeat to trust several keys
   --context CTX       Kubernetes context
   --address HOST      Publish an Ingress for HOST; requires --port
   --port PORT         Container port the app listens on; requires --address
@@ -81,7 +81,7 @@ Options:
   --cpu N             CPU cores (default: prompt then 4)
   --memory SIZE       Memory (default: prompt then 8Gi)
   --gpu N             Request N NVIDIA GPUs (default: 0)
-  --ssh-key PATH      SSH public key path
+  --ssh-key PATH      SSH public key path; repeat to trust several keys
   --context CTX       Kubernetes context
   --address HOST      Publish an Ingress for HOST; requires --port
   --port PORT         Container port the app listens on; requires --address
