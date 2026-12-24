@@ -62,13 +62,13 @@ cmd_create() {
   require_cmd kubectl
   require_cmd helm
   require_cmd ssh
+  require_cmd ssh-keygen
 
   local ctx=""
   local name=""
   local cpu=""
   local memory=""
   local gpu=0
-  local key=""
   local keys=()
   local no_check=0
   local persistence=0
@@ -265,42 +265,12 @@ cmd_create() {
     fi
   fi
 
-  # key
-  if [[ -z "$key" ]]; then
-    local pub_keys=()
-    for f in "$HOME/.ssh/"*.pub; do
-      [[ -f "$f" ]] && pub_keys+=("$f")
-    done
-    if [[ ${#pub_keys[@]} -eq 0 ]]; then
-      die "No SSH public key found in $HOME/.ssh/ (use --ssh-key to specify)"
-    fi
-
-    if [[ ${#pub_keys[@]} -eq 1 ]]; then
-      key="${pub_keys[0]}"
-    elif [[ -t 0 ]]; then
-      printf 'Found SSH keys:\n'
-      for i in "${!pub_keys[@]}"; do
-        printf '  %d) %s\n' "$((i + 1))" "${pub_keys[$i]}"
-      done
-      printf 'Key number [1]: '
-      read -r num
-      num="${num:-1}"
-      key="${pub_keys[$((num - 1))]}"
-    elif [[ -f "$HOME/.ssh/id_ed25519.pub" ]]; then
-      # No TTY: prefer the conventional default key rather than whichever path
-      # the glob listed first. A wrong guess surfaces later as "Permission
-      # denied", which reads like a broken environment instead of a bad flag.
-      key="$HOME/.ssh/id_ed25519.pub"
-    else
-      die "Several SSH keys found and no TTY. Pass --ssh-key PATH (found: ${pub_keys[*]})"
-    fi
-    keys=("$key")
-  fi
+  # --ssh-key only adds extra trusted keys; the environment's own key is
+  # generated below and kept in the cluster.
   local k
   for k in "${keys[@]}"; do
     [[ -f "$k" ]] || die "SSH key file not found: $k"
   done
-  key="${keys[0]}"
 
   # The chart takes sidecars as a list; build a values file so arbitrary env
   # values do not need --set escaping.
@@ -310,6 +280,12 @@ cmd_create() {
   # single-quoted trap would reference it after the function returns and fail
   # under `set -u`.
   trap 'rm -rf "${tmpdir:-}"' EXIT
+
+  # Per-environment SSH key: generated here, the public half trusted by the pod
+  # and the private half stored in the namespace as Secret <ns>-client-key. Any
+  # machine with kube access downloads it (`kiseki ssh <name>`,
+  # `kiseki ssh-config --write`), so there is no client key to pass around.
+  ssh-keygen -q -t ed25519 -N "" -C "kiseki-$name" -f "$tmpdir/id_ed25519"
   local sidecars_file="$tmpdir/sidecars.yaml" values_file="$tmpdir/values.yaml"
   : >"$sidecars_file"
   local spec
@@ -325,18 +301,13 @@ cmd_create() {
     : >"$values_file"
   fi
 
-  # The chart's ssh.authorizedKey is one multiline value: every key given with
-  # --ssh-key (repeatable) goes into one file for --set-file. A single key is
-  # passed as its own path.
-  local ssh_key_file="$key"
-  if [[ ${#keys[@]} -gt 1 ]]; then
-    ssh_key_file="$tmpdir/authorized_keys"
-    : >"$ssh_key_file"
-    for k in "${keys[@]}"; do
-      cat "$k" >>"$ssh_key_file"
-      printf '\n' >>"$ssh_key_file"
-    done
-  fi
+  # The chart's ssh.authorizedKey is one multiline value: the generated public
+  # key plus every extra --ssh-key (repeatable).
+  local ssh_key_file="$tmpdir/authorized_keys"
+  cat "$tmpdir/id_ed25519.pub" >>"$ssh_key_file"
+  for k in "${keys[@]}"; do
+    cat "$k" >>"$ssh_key_file"
+  done
 
   # summary
   log ""
@@ -344,8 +315,9 @@ cmd_create() {
   log "  CPU:     $cpu"
   log "  Memory:  $memory"
   [[ "$gpu" -gt 0 ]] && log "  GPU:     $gpu"
+  log "  Key:     generated (Secret ${ns}-client-key; kiseki ssh fetches it)"
   for k in "${keys[@]}"; do
-    log "  Key:     $k"
+    log "  Key:     extra $k"
   done
   log "  Context: $ctx"
   [[ -n "$address" ]] && log "  Address: https://$address -> :$web_port"
@@ -411,6 +383,13 @@ cmd_create() {
     run_quiet kubectl --context "$ctx" label namespace "$ns" \
       pod-security.kubernetes.io/enforce=privileged --overwrite
   fi
+
+  # The private half of the environment key: clients with kube access fetch it
+  # from here instead of carrying their own key files.
+  kubectl --context "$ctx" -n "$ns" create secret generic "${ns}-client-key" \
+    --from-file=id_ed25519="$tmpdir/id_ed25519" \
+    --from-file=id_ed25519.pub="$tmpdir/id_ed25519.pub" \
+    --dry-run=client -o yaml | kubectl --context "$ctx" apply -f - >/dev/null
 
   run_quiet helm --kube-context "$ctx" install "$ns" "$CHART_DIR" \
     -n "$ns" \
@@ -524,12 +503,7 @@ cmd_create() {
     # working environment look broken ("Permission denied (publickey)").
     # Only a path that is a .pub with a sibling private key is usable as -i;
     # anything else has to fall back to the agent/default identities, and says so.
-    local identity=()
-    if [[ "$key" == *.pub && -f "${key%.pub}" ]]; then
-      identity=(-i "${key%.pub}")
-    else
-      log "  Note: no private key next to $key; using the default SSH identities"
-    fi
+    local identity=(-i "$tmpdir/id_ed25519" -o IdentitiesOnly=yes)
     if ! run_quiet ssh -o BatchMode=yes -o ConnectTimeout=15 "${identity[@]}" "kiseki-$name" true; then
       err ""
       err "Environment '$name' exists but SSH check failed."

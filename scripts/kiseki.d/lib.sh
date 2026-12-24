@@ -42,6 +42,30 @@ run_quiet() {
 # work) and destroying it forgets the machine again. Best effort: herdr state is
 # not ours to fail a kiseki operation over, so a missing or failing hc only
 # prints a note. KISEKI_NO_HERDR=1 turns the integration off.
+# The per-environment SSH key. `kiseki create` generates it, trusts its public
+# half in the pod, and keeps the private half in the env namespace as Secret
+# <ns>-client-key. Any machine with kube access fetches it here and caches it
+# under the state dir; prints the local private key path on success, fails when
+# the secret is absent (envs from before this, or created by hand).
+env_client_key_fetch() {
+  local ctx="$1" ns="$2" name="$3"
+  local dir="$STATE_ROOT/$name" file="$STATE_ROOT/$name/id_ed25519"
+  local pem
+  pem="$(kubectl --context "$ctx" -n "$ns" get secret "${ns}-client-key" \
+    -o go-template='{{index .data "id_ed25519" | base64decode}}' 2>/dev/null || true)"
+  [[ -n "$pem" ]] || return 1
+  mkdir -p "$dir"
+  # The trailing newline matters: ssh rejects an OpenSSH private key without
+  # it ("Load key ...: invalid format"), and command substitution strips it.
+  (umask 077; printf '%s\n' "$pem" >"$file.tmp") || return 1
+  [[ -s "$file.tmp" ]] || {
+    rm -f "$file.tmp"
+    return 1
+  }
+  mv "$file.tmp" "$file"
+  printf '%s\n' "$file"
+}
+
 herdr_machine_add() {
   [[ "${KISEKI_NO_HERDR:-0}" == "1" ]] && return 0
   command -v hc >/dev/null 2>&1 || return 0

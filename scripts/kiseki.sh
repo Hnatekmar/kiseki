@@ -37,7 +37,7 @@ Create options:
   --cpu N             CPU cores (default: prompt then 4)
   --memory SIZE       Memory (default: prompt then 8Gi)
   --gpu N             Request N NVIDIA GPUs (default: 0)
-  --ssh-key PATH      SSH public key path; repeat to trust several keys
+  --ssh-key PATH      Extra trusted public key, repeatable (an env key is generated and kept in the cluster)
   --context CTX       Kubernetes context
   --address HOST      Publish an Ingress for HOST; requires --port
   --port PORT         Container port the app listens on; requires --address
@@ -81,7 +81,7 @@ Options:
   --cpu N             CPU cores (default: prompt then 4)
   --memory SIZE       Memory (default: prompt then 8Gi)
   --gpu N             Request N NVIDIA GPUs (default: 0)
-  --ssh-key PATH      SSH public key path; repeat to trust several keys
+  --ssh-key PATH      Extra trusted public key, repeatable (an env key is generated and kept in the cluster)
   --context CTX       Kubernetes context
   --address HOST      Publish an Ingress for HOST; requires --port
   --port PORT         Container port the app listens on; requires --address
@@ -124,8 +124,9 @@ EOF
 Usage: kiseki ssh <name> [ssh args...]
 
 Connect to an environment: straight to its SSH LoadBalancer address when it has
-one, otherwise through a port-forward. Everything after the name goes to ssh, so
-`kiseki ssh demo hostname` runs one command.
+one, otherwise through a port-forward, using the environment's own key (fetched
+from its namespace and cached in the local state dir). Everything after the name
+goes to ssh, so `kiseki ssh demo hostname` runs one command.
 EOF
     ;;
   ssh-config)
@@ -133,9 +134,11 @@ EOF
 Usage: kiseki ssh-config [--write]
 
 Print Host kiseki-<name> blocks for tools that ride on ssh (herdr-core, scp,
-sftp, VS Code Remote-SSH). --write installs them in ~/.ssh/config.d/kiseki and,
-when herdr-core's hc is on PATH, adds every environment missing from herdr
-(hc machine add ... --install). KISEKI_NO_HERDR=1 turns that off.
+sftp, VS Code Remote-SSH), each with the environment's cluster-stored key as
+IdentityFile (fetched into the local state dir). --write installs them in
+~/.ssh/config.d/kiseki and, when herdr-core's hc is on PATH, adds every
+environment missing from herdr (hc machine add ... --install).
+KISEKI_NO_HERDR=1 turns that off.
 EOF
     ;;
   destroy)

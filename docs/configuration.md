@@ -112,6 +112,16 @@ reads the Service's address for the ones it did not create, and `kiseki ssh
 one, a port-forward bridge otherwise. `ssh kiseki-<name>` keeps working wherever
 `create` wrote the Host block.
 
+The environment's SSH key is its own, not the caller's: `kiseki create` generates
+an ed25519 pair, trusts the public half in the pod (plus any extra `--ssh-key`
+public keys) and stores the private half in the env namespace as Secret
+`kiseki-<name>-client-key`. `kiseki ssh <name>` and `kiseki ssh-config
+[--write]` fetch it with the kubeconfig and cache it at
+`~/.local/state/kiseki/<name>/id_ed25519` (0600); the generated Host block
+carries `IdentityFile` and `IdentitiesOnly yes`. Any machine with cluster access
+connects, so there are no key files to pass around — and anyone who can read
+secrets in the namespace can read the key (they could also exec into the pod).
+
 For tools that shell out to `ssh kiseki-<name>` — herdr-core (`hc machine add`),
 VS Code Remote-SSH, `scp`, `sftp` — `kiseki ssh-config [--write]` prints (or
 installs as the managed file `~/.ssh/config.d/kiseki`, making sure
