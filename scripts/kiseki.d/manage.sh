@@ -203,11 +203,12 @@ cmd_ssh_config() {
   done
   require_cmd kubectl
 
-  local self name ctx addr out="" n=0
+  local self name ctx addr out="" names="" n=0
   self="$(readlink -f "$0")"
   while IFS=$'\x1f' read -r name ctx addr; do
     [[ -n "$name" ]] || continue
     n=$((n + 1))
+    names+=" $name"
     out+=$'\n'
     out+="# >>> kiseki $name >>>"$'\n'
     out+="Host kiseki-$name"$'\n'
@@ -245,6 +246,7 @@ cmd_ssh_config() {
   install -m 0644 "$tmp" "$MANAGED_SSH"
   rm -f "$tmp"
   printf 'kiseki: wrote %s (%s environment%s)\n' "$MANAGED_SSH" "$n" "$([[ "$n" -eq 1 ]] && echo "" || echo "s")"
+  herdr_machine_sync "$names"
 }
 
 # kiseki ssh <name> [ssh-args...] — connect to an environment without needing
