@@ -121,6 +121,18 @@ environment: `HostName`/`HostKeyAlias` for a LoadBalancer env, a
 tunnel itself on a machine that has no state for the env). The file is
 regenerated wholesale, so environments that no longer exist drop out.
 
+herdr-core keeps the machine on its side, so a `kiseki destroy` + `create` cycle
+needs one manual step: the new pod is missing the `hc` that the earlier
+`--install` copied into `/root`. Re-add the machine after a recreate:
+
+```sh
+hc machine rm <machine>
+hc machine add kiseki-<name> --name <machine> --install
+```
+
+Without `--install` the machine connects but its terminals report *hc is not
+installed on kiseki-<name>*.
+
 ## Docker
 
 `--docker` adds a privileged `docker:dind` sidecar and points the dev container
