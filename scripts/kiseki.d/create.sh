@@ -69,6 +69,7 @@ cmd_create() {
   local memory=""
   local gpu=0
   local key=""
+  local keys=()
   local no_check=0
   local persistence=0
   local persistence_size=""
@@ -98,7 +99,7 @@ cmd_create() {
       shift 2
       ;;
     --ssh-key)
-      key="$2"
+      keys+=("$2")
       shift 2
       ;;
     --context)
@@ -293,8 +294,13 @@ cmd_create() {
     else
       die "Several SSH keys found and no TTY. Pass --ssh-key PATH (found: ${pub_keys[*]})"
     fi
+    keys=("$key")
   fi
-  [[ -f "$key" ]] || die "SSH key file not found: $key"
+  local k
+  for k in "${keys[@]}"; do
+    [[ -f "$k" ]] || die "SSH key file not found: $k"
+  done
+  key="${keys[0]}"
 
   # The chart takes sidecars as a list; build a values file so arbitrary env
   # values do not need --set escaping.
@@ -319,13 +325,28 @@ cmd_create() {
     : >"$values_file"
   fi
 
+  # The chart's ssh.authorizedKey is one multiline value: every key given with
+  # --ssh-key (repeatable) goes into one file for --set-file. A single key is
+  # passed as its own path.
+  local ssh_key_file="$key"
+  if [[ ${#keys[@]} -gt 1 ]]; then
+    ssh_key_file="$tmpdir/authorized_keys"
+    : >"$ssh_key_file"
+    for k in "${keys[@]}"; do
+      cat "$k" >>"$ssh_key_file"
+      printf '\n' >>"$ssh_key_file"
+    done
+  fi
+
   # summary
   log ""
   log "Creating environment '$name':"
   log "  CPU:     $cpu"
   log "  Memory:  $memory"
   [[ "$gpu" -gt 0 ]] && log "  GPU:     $gpu"
-  log "  Key:     $key"
+  for k in "${keys[@]}"; do
+    log "  Key:     $k"
+  done
   log "  Context: $ctx"
   [[ -n "$address" ]] && log "  Address: https://$address -> :$web_port"
   [[ ${#containers[@]} -gt 0 ]] && log "  Sidecars: ${containers[*]}"
@@ -397,7 +418,7 @@ cmd_create() {
     --set "resources.requests.memory=$memory" \
     --set "resources.limits.cpu=$cpu" \
     --set "resources.limits.memory=$memory" \
-    --set-file "ssh.authorizedKey=$key" \
+    --set-file "ssh.authorizedKey=$ssh_key_file" \
     --values "$values_file" \
     "${extra[@]}"
   log "  ✓ release installed"
