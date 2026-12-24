@@ -21,14 +21,15 @@ _kiseki_create() {
     '--context[Kubernetes context]:context:' \
     '--address[Ingress host; requires --port]:host:' \
     '--port[Container port behind --address]:port:' \
-    '*--container[Sidecar name=IMAGE[,port=N][,env=K=V]]:spec:' \
+    '*--container[Sidecar name=IMAGE,port=N,env=K=V]:spec:' \
     '--docker[Add a docker:dind sidecar]' \
     '--ptrace[Grant CAP_SYS_PTRACE]' \
     '--persistence[Persist /root on a PVC]' \
     '--persistence-size[PVC size; implies --persistence]:size:' \
     '--storage-class[StorageClass for the PVC; implies --persistence]:class:' \
     '*--set[Helm value override KEY=VALUE]:key=value:' \
-    '*{-f,--values}[Helm values file]:file:_files' \
+    '*-f[Helm values file]:file:_files' \
+    '*--values[Helm values file]:file:_files' \
     '--json[JSON document on stdout, progress on stderr]' \
     '--no-check[Skip SSH connectivity check]' \
     '1:environment name:'
@@ -74,7 +75,7 @@ _kiseki() {
         '(-h --help)'{-h,--help}'[show help]'
       ;;
     destroy)
-      _arguments -S '(-f)'{-f}'[Force, no confirmation]' \
+      _arguments -S '(-f)-f[Force, no confirmation]' \
         '(-h --help)'{-h,--help}'[show help]' '1:environment:_kiseki_envs'
       ;;
     example)
