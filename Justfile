@@ -119,6 +119,7 @@ lint: syntax
     ./scripts/kiseki.sh create --help 2>&1 | grep -q -- '--ssh-key PATH.*repeat'
     grep -q 'env_client_key_fetch' scripts/kiseki.d/manage.sh
     grep -q 'client-key' scripts/kiseki.d/create.sh
+    grep -q 'get-contexts -o name' scripts/kiseki.d/manage.sh
     # herdr-core integration: create/destroy drive hc when it is on PATH
     grep -q 'hc machine add' scripts/kiseki.d/lib.sh
     grep -q 'herdr_machine_add "\$name"' scripts/kiseki.d/create.sh
