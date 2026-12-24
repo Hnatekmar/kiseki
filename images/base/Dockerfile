@@ -30,12 +30,12 @@ LABEL org.kiseki.source-digest="$SOURCE_DIGEST"
 # curl/tar/findutils/python3/gcc/make/socat: dots' bootstrap prerequisites.
 # diffutils/patch/procps-ng/hostname/iproute/which/lsof: what a development
 #   shell is expected to have. `just lint` in kiseki needs `diff`.
-# nodejs: JavaScript runtime for project test suites (node --test); the fc45
-#   nodejs package already carries npm.
+# nodejs + nodejs-npm: JavaScript runtime for project test suites (node --test)
+#   and the npm CLI; install_weak_deps=0 does not pull npm as a weak dep.
 # install_weak_deps=0 keeps the image from pulling recommendation packages.
 RUN dnf5 install -y --setopt=install_weak_deps=0 \
         openssh-server zsh git rsync docker-cli \
-        curl tar findutils python3 gcc make socat nodejs \
+        curl tar findutils python3 gcc make socat nodejs nodejs-npm \
         procps-ng hostname iproute which lsof diffutils patch \
  && dnf5 clean packages \
  && rm -rf /var/cache/dnf /var/cache/libdnf5 /var/cache/dnf5
