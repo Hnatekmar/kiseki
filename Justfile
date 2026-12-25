@@ -78,6 +78,8 @@ lint: syntax
     # bootstrap wall-clock cap is exported
     helm template test charts/kiseki --set ssh.authorizedKey=test | grep -q 'name: KISEKI_DOTS_TIMEOUT'
     helm template test charts/kiseki --set ssh.authorizedKey=test --set dots.timeout=120 | grep -q 'value: "120"'
+    # provisioning installs the stable forwarded-agent path (ssh-rc + profile)
+    helm template test charts/kiseki --set ssh.authorizedKey=test | grep -q '30-kiseki-agent.sh'
     helm template test charts/kiseki --set ssh.authorizedKey=test --set dots.timeout=0 | grep -q 'value: "0"'
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set dots.timeout=abc >/dev/null 2>&1
     ! helm template test charts/kiseki --set ssh.authorizedKey=test --set dots.timeout=-5 >/dev/null 2>&1

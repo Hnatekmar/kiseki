@@ -225,6 +225,11 @@ cmd_ssh_config() {
       out+="    IdentityFile $client_key"$'\n'
       out+="    IdentitiesOnly yes"$'\n'
     fi
+    # Git/ssh signing inside the env rides the caller's agent (herdr-core panes
+    # included); the env turns the forwarded socket into a stable path.
+    if [[ "${KISEKI_FORWARD_AGENT:-1}" != "0" ]]; then
+      out+="    ForwardAgent yes"$'\n'
+    fi
     out+="    StrictHostKeyChecking no"$'\n'
     out+="    UserKnownHostsFile /dev/null"$'\n'
     out+="    GlobalKnownHostsFile /dev/null"$'\n'
@@ -306,6 +311,9 @@ cmd_ssh() {
   local client_key
   if client_key="$(env_client_key_fetch "$ctx" "$ns" "$name" 2>/dev/null)"; then
     opts+=(-i "$client_key" -o IdentitiesOnly=yes)
+  fi
+  if [[ "${KISEKI_FORWARD_AGENT:-1}" != "0" ]]; then
+    opts+=(-o ForwardAgent=yes)
   fi
 
   local addr

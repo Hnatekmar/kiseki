@@ -136,6 +136,18 @@ regenerated wholesale, so environments that no longer exist drop out. With
 --write` on the machine with herdr, connect. Machines herdr already has are
 left alone; `KISEKI_NO_HERDR=1` turns the herdr step off.
 
+Generated blocks (and `kiseki ssh`) forward your SSH agent (`ForwardAgent yes`),
+so git over SSH and SSH commit signing inside the environment use the caller's
+keys without copying them into the pod. The environment turns the per-session
+forwarded socket into a stable path, `~/.ssh/agent.sock`: `up.sh` installs an
+`~/.ssh/rc` that re-points the link on every SSH session and exports
+`SSH_AUTH_SOCK` to that path from `/etc/profile.d/30-kiseki-agent.sh` and
+`~/.bashrc`, so herdr-core panes and `zsh -l -c` environment captures find the
+live forwarded agent. The link dangles when no client is forwarding (ssh then
+falls back to keys in `~/.ssh`). `KISEKI_FORWARD_AGENT=0` leaves
+`ForwardAgent` out of the generated blocks and `kiseki ssh` for environments
+where forwarding your agent is not wanted.
+
 When the CLI runs where herdr-core is installed (`hc` on `PATH`), the two
 commands keep herdr in step on their own: `kiseki create` adds the machine
 (`hc machine add kiseki-<name> --name <name> --install`, the flag copies `hc`
