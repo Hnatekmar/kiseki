@@ -40,18 +40,18 @@ cp /etc/kiseki-ssh/authorized_keys /root/.ssh/authorized_keys
 chmod 700 /root/.ssh
 chmod 600 /root/.ssh/authorized_keys
 
-# Forwarded ssh-agent: the generated Host block sets ForwardAgent yes, so an
-# SSH session gets a socket that lives and dies with that connection, while
-# herdr-core terminals inherit the core's environment rather than the
-# connection's. Keep one stable path instead: sshd runs ~/.ssh/rc before the
-# command of every session (PermitUserRC yes) and the rc re-points
-# ~/.ssh/agent.sock at that session's socket; the login and interactive
-# profiles export the stable path, so panes, `zsh -l -c` environment captures
-# and agents started by the core all reach the live forwarded agent (or fail
-# cleanly when no client is forwarding). Do not put the export in ~/.zshenv:
-# sshd runs ~/.ssh/rc through the user's shell, so zsh would read .zshenv
-# first, override SSH_AUTH_SOCK with the stale link, and the rc would never
-# follow the new connection.
+# Forwarded ssh-agent: an explicit `ssh -A kiseki-<name>` session (or the
+# opt-in KISEKI_FORWARD_AGENT=1 block) gives SSH a socket that lives and dies
+# with that connection, while herdr-core terminals inherit the core's
+# environment rather than the connection's. Keep one stable path instead: sshd
+# runs ~/.ssh/rc before the command of every session (PermitUserRC yes) and the
+# rc re-points ~/.ssh/agent.sock at that session's socket; the login and
+# interactive profiles export the stable path, so panes, `zsh -l -c`
+# environment captures and agents started by the core reach the agent while a
+# forwarding session is open (or fail cleanly otherwise). Do not put the export
+# in ~/.zshenv: sshd runs ~/.ssh/rc through the user's shell, so zsh would read
+# .zshenv first, override SSH_AUTH_SOCK with the stale link, and the rc would
+# never follow the new connection.
 cat >/root/.ssh/rc <<'EOF'
 # kiseki: stable ssh-agent path for a forwarded agent (herdr-core panes etc).
 if [ -n "$SSH_AUTH_SOCK" ] && [ -S "$SSH_AUTH_SOCK" ]; then

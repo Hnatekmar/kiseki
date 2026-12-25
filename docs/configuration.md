@@ -136,17 +136,19 @@ regenerated wholesale, so environments that no longer exist drop out. With
 --write` on the machine with herdr, connect. Machines herdr already has are
 left alone; `KISEKI_NO_HERDR=1` turns the herdr step off.
 
-Generated blocks (and `kiseki ssh`) forward your SSH agent (`ForwardAgent yes`),
-so git over SSH and SSH commit signing inside the environment use the caller's
-keys without copying them into the pod. The environment turns the per-session
-forwarded socket into a stable path, `~/.ssh/agent.sock`: `up.sh` installs an
-`~/.ssh/rc` that re-points the link on every SSH session and exports
-`SSH_AUTH_SOCK` to that path from `/etc/profile.d/30-kiseki-agent.sh` and
-`~/.bashrc`, so herdr-core panes and `zsh -l -c` environment captures find the
-live forwarded agent. The link dangles when no client is forwarding (ssh then
-falls back to keys in `~/.ssh`). `KISEKI_FORWARD_AGENT=0` leaves
-`ForwardAgent` out of the generated blocks and `kiseki ssh` for environments
-where forwarding your agent is not wanted.
+Generated blocks and `kiseki ssh` do not forward your SSH agent by default:
+herdr-core keeps its machine connection open for as long as it runs, so
+`ForwardAgent yes` would give every pane (and every coding agent) in the
+environment all keys in your agent the whole time. `KISEKI_FORWARD_AGENT=1`
+opts in and emits `ForwardAgent yes` / `-o ForwardAgent=yes`. Without it,
+forward one session explicitly when you need it — `ssh -A kiseki-<name>` from
+the machine with the agent. The environment turns the per-session forwarded
+socket into a stable path, `~/.ssh/agent.sock`: `up.sh` installs an `~/.ssh/rc`
+that re-points the link on every SSH session and exports `SSH_AUTH_SOCK` to
+that path from `/etc/profile.d/30-kiseki-agent.sh` and `~/.bashrc`, so
+herdr-core panes and `zsh -l -c` environment captures find the agent while the
+`ssh -A` session is open and lose it when it closes. With no forwarding
+session the link dangles and ssh falls back to keys in `~/.ssh`.
 
 When the CLI runs where herdr-core is installed (`hc` on `PATH`), the two
 commands keep herdr in step on their own: `kiseki create` adds the machine

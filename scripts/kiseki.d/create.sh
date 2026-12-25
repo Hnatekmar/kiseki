@@ -485,7 +485,7 @@ cmd_create() {
     else
       printf '    ProxyCommand %s proxy %%h\n' "$abs_script"
     fi
-    if [[ "${KISEKI_FORWARD_AGENT:-1}" != "0" ]]; then
+    if [[ "${KISEKI_FORWARD_AGENT:-0}" == "1" ]]; then
       printf '    ForwardAgent yes\n'
     fi
     printf '    StrictHostKeyChecking no\n'

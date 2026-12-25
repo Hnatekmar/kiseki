@@ -135,12 +135,17 @@ Usage: kiseki ssh-config [--write]
 
 Print Host kiseki-<name> blocks for tools that ride on ssh (herdr-core, scp,
 sftp, VS Code Remote-SSH), each with the environment's cluster-stored key as
-IdentityFile (fetched into the local state dir) and ForwardAgent yes so git
-over SSH and signing inside the env use your agent. --write installs them in
+IdentityFile (fetched into the local state dir). --write installs them in
 ~/.ssh/config.d/kiseki and, when herdr-core's hc is on PATH, adds every
 environment missing from herdr (hc machine add ... --install).
-KISEKI_NO_HERDR=1 turns the herdr step off; KISEKI_FORWARD_AGENT=0 leaves
-ForwardAgent out.
+KISEKI_NO_HERDR=1 turns the herdr step off.
+
+Agent forwarding is off by default (herdr-core keeps its machine line open,
+so ForwardAgent would expose all your agent keys in the env the whole time).
+Forward one session explicitly with `ssh -A kiseki-<name>`: the env's
+~/.ssh/agent.sock makes that forwarded agent usable from herdr panes while
+the session is open. KISEKI_FORWARD_AGENT=1 puts ForwardAgent yes in the
+blocks and `kiseki ssh`.
 EOF
     ;;
   destroy)

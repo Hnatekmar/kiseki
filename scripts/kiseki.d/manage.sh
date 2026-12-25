@@ -225,9 +225,12 @@ cmd_ssh_config() {
       out+="    IdentityFile $client_key"$'\n'
       out+="    IdentitiesOnly yes"$'\n'
     fi
-    # Git/ssh signing inside the env rides the caller's agent (herdr-core panes
-    # included); the env turns the forwarded socket into a stable path.
-    if [[ "${KISEKI_FORWARD_AGENT:-1}" != "0" ]]; then
+    # Off by default: herdr-core keeps its machine line open while it runs, so
+    # ForwardAgent here would hand every pane in the env all keys in your agent
+    # for as long as herdr is connected. Opt in with KISEKI_FORWARD_AGENT=1, or
+    # forward one explicit `ssh -A kiseki-<name>` session (the env's
+    # ~/.ssh/rc + stable path reach panes while that session lives).
+    if [[ "${KISEKI_FORWARD_AGENT:-0}" == "1" ]]; then
       out+="    ForwardAgent yes"$'\n'
     fi
     out+="    StrictHostKeyChecking no"$'\n'
@@ -312,7 +315,7 @@ cmd_ssh() {
   if client_key="$(env_client_key_fetch "$ctx" "$ns" "$name" 2>/dev/null)"; then
     opts+=(-i "$client_key" -o IdentitiesOnly=yes)
   fi
-  if [[ "${KISEKI_FORWARD_AGENT:-1}" != "0" ]]; then
+  if [[ "${KISEKI_FORWARD_AGENT:-0}" == "1" ]]; then
     opts+=(-o ForwardAgent=yes)
   fi
 
